@@ -2,7 +2,14 @@
 
 `fit` runs one training phase. The wake phase and later the dream phase both call it, each with
 its own loader and number of epochs, and both append to the same history.
+
+A `batch_fn(x, y) -> (x, target)` can change every training batch before the model sees it:
+data augmentation, mixup and CutMix do this now, and dream strategies can use the same hook.
+`target` is either class indices or per-class probabilities (soft labels, used by mixup).
+Evaluation always uses clean data and plain cross-entropy.
 """
+
+from collections.abc import Callable
 
 import torch
 import torch.nn.functional as F
@@ -37,14 +44,24 @@ def evaluate(model: nn.Module, loader: DataLoader, device: torch.device) -> dict
     return {"loss": loss_sum / n, "acc": correct / n}
 
 
+BatchFn = Callable[[torch.Tensor, torch.Tensor], tuple[torch.Tensor, torch.Tensor]]
+
+
 def train_epoch(
-    model: nn.Module, loader: DataLoader, opt: torch.optim.Optimizer, device: torch.device
+    model: nn.Module,
+    loader: DataLoader,
+    opt: torch.optim.Optimizer,
+    device: torch.device,
+    batch_fn: BatchFn | None = None,
+    label_smoothing: float = 0.0,
 ) -> None:
     model.train()
     for x, y in loader:
+        if batch_fn is not None:
+            x, y = batch_fn(x, y)
         x, y = x.to(device), y.to(device)
         opt.zero_grad()
-        F.cross_entropy(model(x), y).backward()
+        F.cross_entropy(model(x), y, label_smoothing=label_smoothing).backward()
         opt.step()
 
 
@@ -58,6 +75,8 @@ def fit(
     phase: str = "wake",
     history: list[dict] | None = None,
     log_every: int = 1,
+    batch_fn: BatchFn | None = None,
+    label_smoothing: float = 0.0,
 ) -> list[dict]:
     """Train for `epochs` epochs and record metrics on every loader in `eval_loaders`.
 
@@ -68,7 +87,7 @@ def fit(
     history = [] if history is None else history
     start = history[-1]["epoch"] if history else 0
     for e in range(1, epochs + 1):
-        train_epoch(model, train_loader, opt, device)
+        train_epoch(model, train_loader, opt, device, batch_fn, label_smoothing)
         if e % log_every and e != epochs:
             continue
         row = {"epoch": start + e, "phase": phase}
