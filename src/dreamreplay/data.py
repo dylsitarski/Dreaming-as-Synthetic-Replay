@@ -52,6 +52,15 @@ def _normalize(x: torch.Tensor, name: str) -> torch.Tensor:
     return (x - mean) / std
 
 
+def black_level(name: str) -> torch.Tensor:
+    """Value of a black pixel after normalization, shape (1, C, 1, 1).
+
+    Use it to pad or fill images. 0 is not black here: it is the dataset's mean intensity.
+    """
+    channels = len(_STATS[name][0])
+    return _normalize(torch.zeros(1, channels, 1, 1), name)
+
+
 def _balanced_indices(y: torch.Tensor, per_class: int, gen: torch.Generator) -> torch.Tensor:
     idx = []
     for c in y.unique():

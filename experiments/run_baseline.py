@@ -16,7 +16,8 @@ import pandas as pd
 import torch
 import yaml
 
-from dreamreplay.data import load_splits, make_loader
+from dreamreplay.augment import build_batch_fn
+from dreamreplay.data import black_level, load_splits, make_loader
 from dreamreplay.models import build_model
 from dreamreplay.train import build_optimizer, fit
 from dreamreplay.utils import expand_sweep, get_device, load_config, set_seed
@@ -38,18 +39,30 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
     model = build_model(cfg["model"], splits.in_channels, splits.num_classes, splits.image_size)
     model.to(device)
     opt = build_optimizer(model, cfg["optim"])
+    batch_fn = build_batch_fn(
+        tcfg.get("augment"), black_level(cfg["data"]["name"]), splits.num_classes, seed
+    )
 
     history = fit(
-        model, train_loader, eval_loaders, opt, tcfg["epochs"], device,
-        phase="wake", log_every=tcfg.get("log_every", 1),
+        model,
+        train_loader,
+        eval_loaders,
+        opt,
+        tcfg["epochs"],
+        device,
+        phase="wake",
+        log_every=tcfg.get("log_every", 1),
+        batch_fn=batch_fn,
+        label_smoothing=tcfg.get("label_smoothing", 0.0),
     )
 
     out = out_root / cfg["name"] / cfg.get("run", "") / f"seed{seed}"
     out.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(history).to_csv(out / "history.csv", index=False)
     (out / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
-    torch.save({"model": model.state_dict(), "optim": opt.state_dict(), "seed": seed},
-               out / "wake.pt")
+    torch.save(
+        {"model": model.state_dict(), "optim": opt.state_dict(), "seed": seed}, out / "wake.pt"
+    )
 
     final = history[-1]
     best_val = max(history, key=lambda r: r["val_acc"])

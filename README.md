@@ -61,6 +61,21 @@ python experiments/run_baseline.py --config configs/baseline_fmnist_wd.yaml --se
 python experiments/summarize.py results/baseline_fmnist results/baseline_fmnist_dropout results/baseline_fmnist_wd
 ```
 
+Four more techniques, 3 strengths and 3 seeds each: standard data augmentation (random shifts and
+flips), label smoothing, mixup, and CutMix. They are set under `train` in each config
+(`augment: {name: ...}` and `label_smoothing`), and implemented in `src/dreamreplay/augment.py`.
+
+```bash
+for t in augment label_smoothing mixup cutmix; do
+  python experiments/run_baseline.py --config configs/baseline_fmnist_$t.yaml --seeds 0 1 2
+done
+python experiments/summarize.py results/baseline_fmnist results/baseline_fmnist_augment \
+  results/baseline_fmnist_label_smoothing results/baseline_fmnist_mixup results/baseline_fmnist_cutmix
+```
+
+`summarize.py` also reports early stopping: test accuracy at the epoch with the best validation
+accuracy, read from the logs of each run.
+
 A config with a `sweep` block trains one run per value and saves each under
 `results/<name>/<key>=<value>/`. `summarize.py` prints a Markdown table and marks the value with the
 best mean validation accuracy. Report that value's test accuracy, so test data never picks the

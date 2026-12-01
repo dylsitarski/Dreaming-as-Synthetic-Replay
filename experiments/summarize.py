@@ -21,12 +21,22 @@ METRICS = {
     "test_acc": ("test acc %", 100, 1),
     "gap": ("gap (points)", 100, 1),
     "test_loss": ("test loss", 1, 2),
+    "early_stop_test_acc": ("early-stop test acc %", 100, 1),
 }
 
 
 def final_metrics(run_dir: Path) -> pd.DataFrame:
-    """Last row of every seed's history, one row per seed."""
-    rows = [pd.read_csv(f).iloc[-1] for f in sorted(run_dir.glob("seed*/history.csv"))]
+    """Last row of every seed's history, one row per seed.
+
+    `early_stop_test_acc` is test accuracy at the epoch with the best val accuracy, which is
+    what early stopping on validation accuracy would have kept.
+    """
+    rows = []
+    for f in sorted(run_dir.glob("seed*/history.csv")):
+        h = pd.read_csv(f)
+        row = h.iloc[-1].copy()
+        row["early_stop_test_acc"] = h.loc[h["val_acc"].idxmax(), "test_acc"]
+        rows.append(row)
     return pd.DataFrame(rows)[list(METRICS)]
 
 
