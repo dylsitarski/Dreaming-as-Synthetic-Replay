@@ -2,6 +2,21 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-01: First dream phase (Gaussian-noise dreams)
+- Shared dream code: `src/dreamreplay/dream.py` (strategies take a strength from 0 = unchanged to 1 = no class information; a fraction `rho` of each batch stays clean; labels are the original ones or the frozen wake model's soft predictions) and `experiments/run_dream.py`, which continues from the wake checkpoints with the same Adam optimizer state.
+- Protocol as agreed: 20 dream epochs after the 60 wake epochs, rho = 0.5, original labels, 3 seeds. Noise is a variance-preserving blend, sqrt(1 - s) x + sqrt(s) noise. Strength 0 is the clean-continuation control.
+- Results (final test accuracy, wake phase 85.3% ± 0.5%, test loss 0.99):
+
+  | strength | 0 (control) | 0.1 | 0.2 | 0.35 | 0.5 | 0.75 | 1.0 |
+  |---|---|---|---|---|---|---|---|
+  | test acc % | 85.2 ± 0.4 | 84.0 ± 0.3 | 84.2 ± 0.5 | 84.2 ± 0.4 | 84.1 ± 0.4 | 83.5 ± 0.5 | 83.0 ± 0.2 |
+  | test loss | 1.06 | 0.96 | 0.83 | 0.78 | 0.68 | 0.57 | 0.57 |
+
+- Noise dreams do not improve accuracy: every strength above 0 lowers it, by 1.1 to 2.3 points, and on every seed. No inverted U for accuracy. They do lower test loss steadily, like the regularizers did. The control shows that 20 more clean epochs change nothing.
+- Accuracy drops sharply in the first dream epoch (to 70–82%) and only partly recovers by epoch 80. One likely cause: the restored Adam state was built while training loss was near zero, so new gradients produce very large steps. A one-seed check with a fresh Adam optimizer softens the drop (strength 0.1: 84.9% after the first dream epoch instead of 82.5%) but still ends below the wake model. So it explains part of the drop, not all of it.
+- The early-stopping column of `summarize.py` is 85.2% for every dream run because the best validation epoch always falls in the wake phase.
+- Next: decide whether the dream phase should reset the optimizer or use a lower learning rate; try teacher labels; try transformation and recombination dreams, which change content rather than adding pixel noise.
+
 ## 2026-11-28: Augmentation, label smoothing, mixup, CutMix, early stopping
 - Same setup as the wake-phase baseline, 3 strengths × 3 seeds each, strength picked by mean validation accuracy: standard augmentation (random shifts of 0, 2 or 4 pixels plus horizontal flips), label smoothing (0.05, 0.1, 0.2), mixup (alpha 0.1, 0.4, 1.0) and CutMix (alpha 0.5, 1.0, 2.0, on half the batches). Early stopping is read from the existing logs: test accuracy at the epoch with the best validation accuracy.
 - Compared seed by seed with the plain baseline rerun on the same computer (85.4% test accuracy), since hardware alone moves results by about 0.2 points:

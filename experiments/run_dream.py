@@ -1,0 +1,123 @@
+"""Run the dream phase on top of saved wake-phase checkpoints, one run per seed.
+
+Usage:
+    python experiments/run_dream.py --config configs/dream_fmnist_noise.yaml --seeds 0 1 2
+
+`wake_run` in the config names a run_baseline.py output folder, such as results/baseline_fmnist.
+For each seed, the model, optimizer state, data split and metrics log are loaded from
+<wake_run>/seed<k>/, and training continues with dream batches. Epoch numbers continue from the
+wake phase, so history.csv holds the whole run with a `phase` column (wake, then dream).
+
+Outputs go to results/<name>/<key>=<value>/seed<k>/ as for run_baseline.py, with dream.pt in
+place of wake.pt. summary.json adds the wake-phase final metrics, so before/after is one lookup.
+"""
+
+import argparse
+import json
+from pathlib import Path
+
+import pandas as pd
+import torch
+import yaml
+
+from dreamreplay.data import load_splits, make_loader
+from dreamreplay.dream import dream_batch_fn
+from dreamreplay.models import build_model
+from dreamreplay.train import build_optimizer, fit
+from dreamreplay.utils import expand_sweep, get_device, load_config, set_seed
+
+FINAL_KEYS = ("epoch", "train_acc", "val_acc", "test_acc", "test_loss", "gap")
+
+
+def run(cfg: dict, seed: int, out_root: Path) -> dict:
+    set_seed(seed)
+    device = get_device(cfg.get("device", "auto"))
+    tcfg, dcfg = cfg["train"], cfg["dream"]
+
+    wake_dir = Path(cfg["wake_run"]) / f"seed{seed}"
+    wake_cfg = load_config(wake_dir / "config.yaml")
+    ckpt = torch.load(wake_dir / "wake.pt", map_location=device)
+
+    splits = load_splits(seed=seed, **wake_cfg["data"])
+    train_loader = make_loader(splits.train, tcfg["batch_size"], shuffle=True, seed=seed)
+    eval_loaders = {
+        "train": make_loader(splits.train, tcfg["eval_batch_size"], shuffle=False),
+        "val": make_loader(splits.val, tcfg["eval_batch_size"], shuffle=False),
+        "test": make_loader(splits.test, tcfg["eval_batch_size"], shuffle=False),
+    }
+
+    model = build_model(
+        wake_cfg["model"], splits.in_channels, splits.num_classes, splits.image_size
+    )
+    model.load_state_dict(ckpt["model"])
+    model.to(device)
+    # Same optimizer and state as the end of the wake phase, so only the data changes.
+    opt = build_optimizer(model, wake_cfg["optim"])
+    opt.load_state_dict(ckpt["optim"])
+
+    batch_fn = dream_batch_fn(
+        dcfg["strategy"],
+        dcfg["strength"],
+        dcfg["rho"],
+        dcfg.get("labels", "original"),
+        splits.num_classes,
+        seed,
+        teacher=model,
+    )
+
+    history = pd.read_csv(wake_dir / "history.csv").to_dict("records")
+    wake_final = history[-1]
+    history = fit(
+        model,
+        train_loader,
+        eval_loaders,
+        opt,
+        dcfg["epochs"],
+        device,
+        phase="dream",
+        history=history,
+        log_every=tcfg.get("log_every", 1),
+        batch_fn=batch_fn,
+    )
+
+    out = out_root / cfg["name"] / cfg.get("run", "") / f"seed{seed}"
+    out.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(history).to_csv(out / "history.csv", index=False)
+    (out / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
+    torch.save(
+        {"model": model.state_dict(), "optim": opt.state_dict(), "seed": seed}, out / "dream.pt"
+    )
+
+    final = history[-1]
+    best_val = max(history, key=lambda r: r["val_acc"])
+    summary = {
+        "seed": seed,
+        "final": {k: final[k] for k in FINAL_KEYS},
+        "wake_final": {k: wake_final[k] for k in FINAL_KEYS},
+        "best_val_epoch": best_val["epoch"],
+        "test_acc_at_best_val": best_val["test_acc"],
+    }
+    (out / "summary.json").write_text(json.dumps(summary, indent=2))
+    return summary
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--config", required=True)
+    p.add_argument("--seeds", type=int, nargs="+", default=[0])
+    p.add_argument("--out", default="results")
+    args = p.parse_args()
+
+    cfg = load_config(args.config)
+    for run_cfg in expand_sweep(cfg):
+        summaries = [run(run_cfg, s, Path(args.out)) for s in args.seeds]
+
+        label = f" for {run_cfg['run']}" if "run" in run_cfg else ""
+        print(f"\nTest accuracy, wake -> dream{label}:")
+        for s in summaries:
+            before, after = s["wake_final"]["test_acc"], s["final"]["test_acc"]
+            print(f"  seed {s['seed']}: {before:.4f} -> {after:.4f} ({100 * (after - before):+.2f})")
+
+
+if __name__ == "__main__":
+    main()

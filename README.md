@@ -81,4 +81,23 @@ A config with a `sweep` block trains one run per value and saves each under
 best mean validation accuracy. Report that value's test accuracy, so test data never picks the
 setting.
 
+## Running the dream phase
+
+The dream phase continues training from the wake-phase checkpoints, so run the wake baseline
+first. Then run a dream strategy over a sweep of distortion strengths:
+
+```bash
+python experiments/run_dream.py --config configs/dream_fmnist_noise.yaml --seeds 0 1 2
+python experiments/plot_sweep.py results/dream_fmnist_noise
+python experiments/summarize.py results/baseline_fmnist results/dream_fmnist_noise
+```
+
+Each run loads `results/baseline_fmnist/seed<k>/wake.pt` with its optimizer state and continues
+for 20 dream epochs (80 in total). In each batch, a fraction `rho` of the images stays clean and
+the rest are dreamed: distorted with strength 0 (unchanged) to 1 (no class information left).
+Dreamed images keep their original labels, or get the frozen wake model's soft predictions with
+`labels: teacher`. Strength 0 is the clean-continuation control: 20 more epochs on clean data.
+Strategies live in `src/dreamreplay/dream.py`; add one by writing a function
+`(x, y, strength, gen) -> (x, target)` and registering it in `STRATEGIES`.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow.
