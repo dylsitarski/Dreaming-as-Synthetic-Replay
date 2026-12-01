@@ -4,8 +4,9 @@ Usage:
     python experiments/run_dream.py --config configs/dream_fmnist_noise.yaml --seeds 0 1 2
 
 `wake_run` in the config names a run_baseline.py output folder, such as results/baseline_fmnist.
-For each seed, the model, optimizer state, data split and metrics log are loaded from
-<wake_run>/seed<k>/, and training continues with dream batches. Epoch numbers continue from the
+For each seed, the model, data split and metrics log are loaded from <wake_run>/seed<k>/, and
+training continues with dream batches. The optimizer starts fresh with the wake phase's settings
+unless the config sets `dream.optimizer: restore`. Epoch numbers continue from the
 wake phase, so history.csv holds the whole run with a `phase` column (wake, then dream).
 
 Outputs go to results/<name>/<key>=<value>/seed<k>/ as for run_baseline.py, with dream.pt in
@@ -51,11 +52,12 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
     )
     model.load_state_dict(ckpt["model"])
     model.to(device)
-    # "restore": the wake phase's optimizer state, so only the data changes. "fresh": the same
-    # optimizer settings with new state. Adam's state from the end of the wake phase was built
-    # while training loss was near zero, so new gradients can produce very large first steps.
+    # "fresh" (default): the same optimizer settings with new state. "restore": the wake phase's
+    # optimizer state. Adam's state from the end of the wake phase was built while training loss
+    # was near zero, so new gradients produce very large first steps and a sharp accuracy drop
+    # (see the 2026-12-01 entries in docs/progress-log.md).
     opt = build_optimizer(model, wake_cfg["optim"])
-    optimizer_mode = dcfg.get("optimizer", "restore")
+    optimizer_mode = dcfg.get("optimizer", "fresh")
     if optimizer_mode == "restore":
         opt.load_state_dict(ckpt["optim"])
     elif optimizer_mode != "fresh":

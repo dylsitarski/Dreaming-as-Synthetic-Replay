@@ -15,7 +15,7 @@ The professor asked to be kept updated on what we have tried and which reference
 
 - The restored Adam state causes most of the first-epoch accuracy drop, and the drop grows with strength: at strength 1 accuracy falls to 70.0% with the restored state but only to 81.4% with a fresh one. A fresh optimizer ends higher at every strength, by 0.1 to 1.8 points (largest at strength 0.75 and 1).
 - With either optimizer, noise dreams still do not beat the wake model: at every strength above 0, test accuracy ends 0.0 to 1.4 points lower on every seed. Test loss still falls (0.99 → 0.65), a little less than with the restored state at high strength.
-- Recommendation: use a fresh optimizer for the dream phase from now on, so results reflect the dream data and not a leftover optimizer state. The earlier noise results with the restored state stay in `results/dream_fmnist_noise/` for comparison.
+- Decision: the dream phase now uses a fresh optimizer by default (`dream.optimizer: fresh`), so results reflect the dream data and not a leftover optimizer state. This replaces the protocol document's recommendation to keep the wake phase's optimizer state. The earlier noise results with the restored state stay in `results/dream_fmnist_noise/` for comparison, and that config sets `optimizer: restore` explicitly.
 
 ## 2026-12-01: First dream phase (Gaussian-noise dreams)
 - Shared dream code: `src/dreamreplay/dream.py` (strategies take a strength from 0 = unchanged to 1 = no class information; a fraction `rho` of each batch stays clean; labels are the original ones or the frozen wake model's soft predictions) and `experiments/run_dream.py`, which continues from the wake checkpoints with the same Adam optimizer state.

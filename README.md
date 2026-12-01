@@ -87,13 +87,15 @@ The dream phase continues training from the wake-phase checkpoints, so run the w
 first. Then run a dream strategy over a sweep of distortion strengths:
 
 ```bash
-python experiments/run_dream.py --config configs/dream_fmnist_noise.yaml --seeds 0 1 2
-python experiments/plot_sweep.py results/dream_fmnist_noise
-python experiments/summarize.py results/baseline_fmnist results/dream_fmnist_noise
+python experiments/run_dream.py --config configs/dream_fmnist_noise_fresh_opt.yaml --seeds 0 1 2
+python experiments/plot_sweep.py results/dream_fmnist_noise_fresh_opt
+python experiments/summarize.py results/baseline_fmnist results/dream_fmnist_noise_fresh_opt
 ```
 
-Each run loads `results/baseline_fmnist/seed<k>/wake.pt` with its optimizer state and continues
-for 20 dream epochs (80 in total). In each batch, a fraction `rho` of the images stays clean and
+Each run loads the model from `results/baseline_fmnist/seed<k>/wake.pt` and continues for 20
+dream epochs (80 in total). The optimizer starts fresh with the wake phase's settings, because
+the restored Adam state causes a sharp accuracy drop. Set `dream.optimizer: restore` to continue
+with the wake phase's optimizer state instead (as `configs/dream_fmnist_noise.yaml` does). In each batch, a fraction `rho` of the images stays clean and
 the rest are dreamed: distorted with strength 0 (unchanged) to 1 (no class information left).
 Dreamed images keep their original labels, or get the frozen wake model's soft predictions with
 `labels: teacher`. Strength 0 is the clean-continuation control: 20 more epochs on clean data.
