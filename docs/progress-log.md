@@ -2,6 +2,21 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-01: Fresh vs restored optimizer for the dream phase
+- Same noise sweep (7 strengths × 3 seeds), but the dream phase starts a fresh Adam optimizer (same settings, new state) instead of restoring the wake phase's state (`dream.optimizer: fresh`, `configs/dream_fmnist_noise_fresh_opt.yaml`).
+
+  | strength | 0 | 0.1 | 0.2 | 0.35 | 0.5 | 0.75 | 1.0 |
+  |---|---|---|---|---|---|---|---|
+  | test acc %, restored | 85.2 ± 0.4 | 84.0 ± 0.3 | 84.2 ± 0.5 | 84.2 ± 0.4 | 84.1 ± 0.4 | 83.5 ± 0.5 | 83.0 ± 0.2 |
+  | test acc %, fresh | 85.3 ± 0.4 | 84.5 ± 0.2 | 84.4 ± 0.4 | 84.5 ± 0.3 | 84.4 ± 0.6 | 84.4 ± 0.4 | 84.8 ± 0.5 |
+  | test acc % after first dream epoch, restored | 85.3 | 82.3 | 82.0 | 81.0 | 79.3 | 73.7 | 70.0 |
+  | test acc % after first dream epoch, fresh | 84.6 | 84.1 | 83.7 | 83.7 | 83.2 | 83.1 | 81.4 |
+  | test loss, fresh | 1.05 | 0.85 | 0.80 | 0.73 | 0.69 | 0.66 | 0.65 |
+
+- The restored Adam state causes most of the first-epoch accuracy drop, and the drop grows with strength: at strength 1 accuracy falls to 70.0% with the restored state but only to 81.4% with a fresh one. A fresh optimizer ends higher at every strength, by 0.1 to 1.8 points (largest at strength 0.75 and 1).
+- With either optimizer, noise dreams still do not beat the wake model: at every strength above 0, test accuracy ends 0.0 to 1.4 points lower on every seed. Test loss still falls (0.99 → 0.65), a little less than with the restored state at high strength.
+- Recommendation: use a fresh optimizer for the dream phase from now on, so results reflect the dream data and not a leftover optimizer state. The earlier noise results with the restored state stay in `results/dream_fmnist_noise/` for comparison.
+
 ## 2026-12-01: First dream phase (Gaussian-noise dreams)
 - Shared dream code: `src/dreamreplay/dream.py` (strategies take a strength from 0 = unchanged to 1 = no class information; a fraction `rho` of each batch stays clean; labels are the original ones or the frozen wake model's soft predictions) and `experiments/run_dream.py`, which continues from the wake checkpoints with the same Adam optimizer state.
 - Protocol as agreed: 20 dream epochs after the 60 wake epochs, rho = 0.5, original labels, 3 seeds. Noise is a variance-preserving blend, sqrt(1 - s) x + sqrt(s) noise. Strength 0 is the clean-continuation control.

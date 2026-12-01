@@ -11,6 +11,7 @@ dream:
   strength: 0.5         # set by the sweep
   rho: 0.5              # fraction of each batch kept clean
   labels: original      # or teacher: soft predictions of the frozen wake model
+  optimizer: restore    # or fresh: same optimizer settings, new state
   epochs: 20
 
 train:

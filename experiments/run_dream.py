@@ -51,9 +51,15 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
     )
     model.load_state_dict(ckpt["model"])
     model.to(device)
-    # Same optimizer and state as the end of the wake phase, so only the data changes.
+    # "restore": the wake phase's optimizer state, so only the data changes. "fresh": the same
+    # optimizer settings with new state. Adam's state from the end of the wake phase was built
+    # while training loss was near zero, so new gradients can produce very large first steps.
     opt = build_optimizer(model, wake_cfg["optim"])
-    opt.load_state_dict(ckpt["optim"])
+    optimizer_mode = dcfg.get("optimizer", "restore")
+    if optimizer_mode == "restore":
+        opt.load_state_dict(ckpt["optim"])
+    elif optimizer_mode != "fresh":
+        raise ValueError(f'dream.optimizer must be "restore" or "fresh", got {optimizer_mode!r}')
 
     batch_fn = dream_batch_fn(
         dcfg["strategy"],
