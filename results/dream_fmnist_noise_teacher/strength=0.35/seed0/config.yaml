@@ -1,0 +1,15 @@
+name: dream_fmnist_noise_teacher
+wake_run: results/baseline_fmnist
+dream:
+  strategy: gaussian_noise
+  strength: 0.35
+  rho: 0.5
+  labels: teacher
+  optimizer: fresh
+  epochs: 20
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+device: auto
+run: strength=0.35

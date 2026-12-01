@@ -2,6 +2,22 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-01: Teacher labels for noise dreams
+- Same noise sweep with a fresh optimizer, but each dreamed image is labeled with the frozen wake model's softmax prediction on that dreamed image (`labels: teacher`, `configs/dream_fmnist_noise_teacher.yaml`). Strength 0 is self-distillation on clean images.
+
+  | strength | 0 | 0.1 | 0.2 | 0.35 | 0.5 | 0.75 | 1.0 |
+  |---|---|---|---|---|---|---|---|
+  | test acc %, original labels | 85.3 ± 0.5 | 84.5 ± 0.3 | 84.4 ± 0.4 | 84.5 ± 0.4 | 84.4 ± 0.7 | 84.4 ± 0.5 | 84.8 ± 0.7 |
+  | test acc %, teacher labels | 85.4 ± 0.5 | 84.3 ± 0.7 | 84.3 ± 0.6 | 84.2 ± 0.6 | 84.6 ± 0.3 | 84.3 ± 0.7 | 83.7 ± 1.4 |
+  | test acc % after first dream epoch, teacher | 84.2 | 84.8 | 84.2 | 84.4 | 84.4 | 84.0 | 83.1 |
+  | test loss, original labels | 1.05 | 0.85 | 0.80 | 0.73 | 0.69 | 0.66 | 0.65 |
+  | test loss, teacher labels | 0.99 | 0.76 | 0.74 | 0.73 | 0.75 | 0.76 | 0.83 |
+
+- Teacher labels do not help either: at every strength above 0, test accuracy ends 0.4 to 2.6 points below the wake model on every seed. The difference from original labels is within seed noise, except at strength 1, where teacher labels are about 1 point worse (seed 2 drops 2.6 points).
+- Why: the wake model is confidently wrong on noisy images. On its own training images, its top prediction matches the true label for 88% of images at strength 0.2, 50% at 0.5, 10% at 1.0 (chance), while its mean top probability stays at 0.93 to 1.00. On pure noise it puts 97–100% of images into a single class with about 99% confidence. So teacher labels at high strength teach "noise means class k", and test loss rises again instead of falling.
+- Teacher labels lower test loss at low strengths (0.76 vs 0.85 at strength 0.1) but give no accuracy gain, and the U shape in test loss (lowest near strength 0.35) comes from the teacher's labels getting worse, not from a useful distortion level.
+- Next: transformation and recombination dreams, which keep class content. For teacher labels to be useful, the teacher probably needs calibration (for example, a temperature) so it is not near-certain on noise.
+
 ## 2026-12-01: Fresh vs restored optimizer for the dream phase
 - Same noise sweep (7 strengths × 3 seeds), but the dream phase starts a fresh Adam optimizer (same settings, new state) instead of restoring the wake phase's state (`dream.optimizer: fresh`, `configs/dream_fmnist_noise_fresh_opt.yaml`).
 
