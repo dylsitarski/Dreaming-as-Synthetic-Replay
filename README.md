@@ -113,4 +113,8 @@ python experiments/run_dream.py --config configs/dream_fmnist_recombine.yaml --s
 python experiments/run_dream.py --config configs/dream_fmnist_recombine_keep_label.yaml --seeds 0 1 2
 ```
 
+The committed `patch_recombine` results have 8 seeds. To reproduce seeds 3 to 7, first train
+their wake models with `run_baseline.py --config configs/baseline_fmnist.yaml --seeds 3 4 5 6 7`,
+then pass the same seeds to `run_dream.py`.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow.
