@@ -2,6 +2,31 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-07: Recombination dreams
+- New dream strategy `patch_recombine` (`configs/dream_fmnist_recombine.yaml`): each image is cut into a 4 × 4 grid of 7 × 7 patches, and each patch is replaced, with probability equal to the strength, by the same patch of a randomly chosen other training image. At strength 1 an image is a collage of up to 16 other images. Each class in the label is weighted by the share of the area it supplied, as in CutMix. Control: `patch_recombine_keep_label` (`configs/dream_fmnist_recombine_keep_label.yaml`) uses the same images, but each keeps its own original label, as the noise dreams do.
+- Same protocol as the fresh-optimizer noise sweep: 20 dream epochs, rho 0.5, fresh Adam, 7 strengths. Labels by area were run with 8 seeds (0–7); original labels and the noise rerun with 3 (0–2). The wake models were all trained on one computer (85.7% ± 0.4% test accuracy over 8 seeds; 85.4% for seeds 0–2, the same as the earlier rerun on this computer), and the noise sweep was rerun from the same checkpoints, so all dream types start from the same wake models. Changes are per seed, against that seed's wake model. p is an exact two-sided sign-flip test over the 8 seeds (all 256 sign patterns).
+
+  | strength | 0 | 0.1 | 0.2 | 0.35 | 0.5 | 0.75 | 1.0 |
+  |---|---|---|---|---|---|---|---|
+  | val acc %, labels by area (8 seeds) | 86.3 | 86.5 | 86.5 | **86.6** | 86.4 | 86.4 | 86.3 |
+  | test acc change, labels by area (8 seeds) | −0.03 | +0.11 | +0.13 | **+0.26** | +0.06 | +0.01 | −0.09 |
+  | seeds better, labels by area | 3/8 | 4/8 | 6/8 | **7/8** | 5/8 | 3/8 | 4/8 |
+  | p, labels by area | 0.61 | 0.39 | 0.25 | **0.04** | 0.68 | 0.95 | 0.76 |
+  | test acc change, original labels (3 seeds) | −0.00 | −0.50 | −0.41 | −0.41 | −0.25 | −0.24 | −0.12 |
+  | test acc change, noise rerun (3 seeds) | −0.00 | −1.72 | −1.25 | −1.01 | −1.07 | −0.96 | −0.72 |
+  | test loss, labels by area (8 seeds) | 1.03 | 0.47 | 0.46 | 0.45 | 0.46 | 0.49 | 0.51 |
+  | test loss, original labels (3 seeds) | 1.07 | 0.60 | 0.55 | 0.51 | 0.47 | 0.48 | 0.53 |
+
+- Recombination dreams with labels by area are the first dreams that do not lower accuracy. Validation accuracy picks strength 0.35 (the same pick with 3 or 8 seeds), where test accuracy rises from 85.65% to 85.90%, **+0.26 points, better on 7 of 8 seeds, p = 0.04**. Against the strength-0 control (20 more clean epochs) it is +0.28, p = 0.03. Accuracy rises up to 0.35 and falls back to the wake level at 1.0, in validation and test accuracy alike: a weak inverted U, the shape the hypothesis predicts.
+- How strong that is: the effect is small (about 26 more correct test images out of 10,000), and one seed carries much of it (seed 6: +0.96; without it the mean is +0.16, median +0.09). Seeds 0–2 gave +0.32 and the new seeds 3–7 gave +0.22, so the first estimate was a little high but the direction held. The other strengths are not distinguishable from zero.
+- The labels matter more than the images: the same recombined images with their original labels lower accuracy at every strength (−0.1 to −0.5 points on seeds 0–2, where labels by area gave −0.05 to +0.32), though by less than noise dreams (−0.7 to −1.7). Labeling a collage with one class teaches the model something false, like teacher labels on noise.
+- Test loss falls from 0.95 to 0.45 with labels by area, below every noise strength (0.66 at best), and it drops almost fully at strength 0.1.
+- Compared with the baselines: CutMix during wake training gave +0.55 points (3 seeds). Recombination dreams after overfitting recover +0.26, so they do not beat CutMix applied from the start.
+- The noise rerun lands below Dylan's numbers (for example −1.72 vs −0.8 at strength 0.1), because hardware moves results by a few tenths of a point. The conclusion is the same: noise lowers accuracy at every strength.
+- `num_classes` was added to the strategy signature, since labels by area need it. Noise dreams give bit-identical batches to before.
+- Wake results for the new seeds 3–7 are in `results/baseline_fmnist/seed3`–`seed7`. Seeds 0–2 there are still the committed runs from another computer, so rerun the wake baseline before reproducing the dreams.
+- Next: a "CutMix wake plus recombination dreams" run, to see if dreams add anything on top of CutMix, and the same 8 seeds for the original-label control.
+
 ## 2026-12-01: Teacher labels for noise dreams
 - Same noise sweep with a fresh optimizer, but each dreamed image is labeled with the frozen wake model's softmax prediction on that dreamed image (`labels: teacher`, `configs/dream_fmnist_noise_teacher.yaml`). Strength 0 is self-distillation on clean images.
 
