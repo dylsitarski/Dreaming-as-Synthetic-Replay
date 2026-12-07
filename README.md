@@ -100,6 +100,17 @@ the rest are dreamed: distorted with strength 0 (unchanged) to 1 (no class infor
 Dreamed images keep their original labels, or get the frozen wake model's soft predictions with
 `labels: teacher`. Strength 0 is the clean-continuation control: 20 more epochs on clean data.
 Strategies live in `src/dreamreplay/dream.py`; add one by writing a function
-`(x, y, strength, gen) -> (x, target)` and registering it in `STRATEGIES`.
+`(x, y, strength, gen, num_classes) -> (x, target)` and registering it in `STRATEGIES`.
+
+Recombination dreams build each dreamed image from patches of other training images: the image
+is cut into a 4 x 4 grid, and each patch is replaced, with probability `strength`, by the same
+patch of a randomly chosen other image. `patch_recombine` labels the result by content (each
+class weighted by the share of the area it supplied, as in CutMix), and
+`patch_recombine_keep_label` keeps the original label, as noise dreams do:
+
+```bash
+python experiments/run_dream.py --config configs/dream_fmnist_recombine.yaml --seeds 0 1 2
+python experiments/run_dream.py --config configs/dream_fmnist_recombine_keep_label.yaml --seeds 0 1 2
+```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow.
