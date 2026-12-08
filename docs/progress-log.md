@@ -2,6 +2,27 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-08: Late CutMix vs recombination dreams
+- Question: do recombination dreams do more than CutMix applied after overfitting? New strategy `cutmix_box` (`configs/dream_fmnist_cutmix_box.yaml`): each dreamed image gets one square box from one other training image, covering a fraction `strength` of the area, labels mixed by area. This is standard CutMix with a fixed box size, run only in the dream phase. It matches `patch_recombine`'s expected pasted area, but in one box from one donor instead of grid patches from many. At strength 1 the box is the whole image, so a dream is just another clean training image.
+- Both sweeps ran with 8 seeds from the same wake checkpoints on one computer (Dylan's: seeds 0–2 are the committed October runs, seeds 3–7 retrained; 85.55% mean wake test accuracy). Patch recombination was rerun from those checkpoints (`configs/dream_fmnist_recombine_rerun.yaml`) so the comparison is seed by seed. Strength 0 (clean continuation) is shared. Changes are against each seed's wake model; p is the exact sign-flip test over 8 seeds, as in the 12-07 entry. The wake files committed under `results/baseline_fmnist/seed3`–`seed7` are still Colin's; the wake rows of these runs are in each dream `history.csv`.
+
+  | strength | 0 | 0.1 | 0.2 | 0.35 | 0.5 | 0.75 | 1.0 |
+  |---|---|---|---|---|---|---|---|
+  | val acc %, patch recombination | 86.28 | 86.49 | 86.52 | **86.67** | 86.46 | 86.31 | 86.41 |
+  | test acc change, patch recombination | +0.05 | +0.21 | +0.24 | **+0.36** | +0.18 | +0.04 | +0.08 |
+  | seeds better / p, patch recombination | 4/8, 0.36 | 6/8, 0.14 | 7/8, 0.06 | **6/8, 0.03** | 5/8, 0.22 | 6/8, 0.85 | 5/8, 0.31 |
+  | val acc %, late CutMix | 86.28 | 86.29 | **86.41** | 86.27 | 86.34 | 85.99 | 85.99 |
+  | test acc change, late CutMix | +0.05 | +0.11 | **+0.29** | +0.14 | +0.08 | −0.13 | −0.30 |
+  | seeds better / p, late CutMix | 4/8, 0.36 | 4/8, 0.48 | **7/8, 0.06** | 6/8, 0.48 | 5/8, 0.64 | 4/8, 0.63 | 3/8, 0.23 |
+  | test loss, patch recombination | 1.02 | 0.47 | 0.46 | 0.45 | 0.46 | 0.49 | 0.51 |
+  | test loss, late CutMix | 1.02 | 0.46 | 0.43 | 0.42 | 0.42 | 0.45 | 0.96 |
+
+- The recombination result replicates on a second computer: validation again picks strength 0.35, and test accuracy rises 0.36 points (Colin: +0.26), better on 6 of 8 seeds, p = 0.03.
+- Late CutMix does about as well. Validation picks strength 0.2, at +0.29 points (7 of 8 seeds, p = 0.06). At each method's validation-picked strength, patch recombination beats late CutMix by only 0.08 points (per seed: −0.54 to +0.68; p = 0.63). So the evidence does not show that recombining many donors in a grid adds anything over CutMix applied after overfitting.
+- The shapes differ: late CutMix falls below the wake model at large boxes (−0.30 at strength 1, which is clean replay of other images and leaves test loss at 0.96, like the control), while patch recombination stays at or above it at every strength. Patch recombination is better at strength 0.35 (+0.23, p = 0.02), but that is one of six post hoc comparisons and not where CutMix peaks.
+- What it means: the gain comes from mixing labels by area after overfitting, which ordinary CutMix also does. In this form, "dreaming" behaves like late CutMix rather than something new. The open question is whether timing matters: CutMix from the start of training (+0.55, 3 seeds, 60 epochs) still looks better than either dream.
+- Next: CutMix for 80 epochs from the start and CutMix wake followed by dreams, on these same 8 checkpoints, to compare at the same training budget. Share one set of wake checkpoints so everyone's runs start from the same models.
+
 ## 2026-12-07: Recombination dreams
 - New dream strategy `patch_recombine` (`configs/dream_fmnist_recombine.yaml`): each image is cut into a 4 × 4 grid of 7 × 7 patches, and each patch is replaced, with probability equal to the strength, by the same patch of a randomly chosen other training image. At strength 1 an image is a collage of up to 16 other images. Each class in the label is weighted by the share of the area it supplied, as in CutMix. Control: `patch_recombine_keep_label` (`configs/dream_fmnist_recombine_keep_label.yaml`) uses the same images, but each keeps its own original label, as the noise dreams do.
 - Same protocol as the fresh-optimizer noise sweep: 20 dream epochs, rho 0.5, fresh Adam, 7 strengths. Labels by area were run with 8 seeds (0–7); original labels and the noise rerun with 3 (0–2). The wake models were all trained on one computer (85.7% ± 0.4% test accuracy over 8 seeds; 85.4% for seeds 0–2, the same as the earlier rerun on this computer), and the noise sweep was rerun from the same checkpoints, so all dream types start from the same wake models. Changes are per seed, against that seed's wake model. p is an exact two-sided sign-flip test over the 8 seeds (all 256 sign patterns).

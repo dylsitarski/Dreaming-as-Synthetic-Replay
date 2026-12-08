@@ -117,4 +117,13 @@ The committed `patch_recombine` results have 8 seeds. To reproduce seeds 3 to 7,
 their wake models with `run_baseline.py --config configs/baseline_fmnist.yaml --seeds 3 4 5 6 7`,
 then pass the same seeds to `run_dream.py`.
 
+`cutmix_box` is the late-CutMix control: one square box from one other image, covering a fraction
+`strength` of the image, labels mixed by area. `dream_fmnist_recombine_rerun.yaml` repeats the
+recombination sweep from the same wake checkpoints, so the two compare seed by seed:
+
+```bash
+python experiments/run_dream.py --config configs/dream_fmnist_cutmix_box.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_dream.py --config configs/dream_fmnist_recombine_rerun.yaml --seeds 0 1 2 3 4 5 6 7
+```
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow.

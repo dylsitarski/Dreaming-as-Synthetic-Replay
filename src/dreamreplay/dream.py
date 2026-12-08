@@ -103,10 +103,43 @@ def patch_recombine_keep_label(
     return _recombine(x, y, strength, gen, num_classes)[0], y
 
 
+def cutmix_box(
+    x: torch.Tensor, y: torch.Tensor, strength: float, gen: torch.Generator, num_classes: int
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Standard CutMix as a dream: paste one box from one other image, labels mixed by area.
+
+    The control for `patch_recombine`: the same expected share of pasted area (`strength`), but
+    in one box from one donor instead of grid patches from many. The box is square, covers a
+    fraction `strength` of the image (rounded to whole pixels) and lies fully inside it, at a
+    random position for each image. Unlike CutMix during training (augment.cutmix), the area is
+    fixed rather than drawn from a Beta distribution, so it can be swept like other strengths.
+    """
+    n, _, h, w = x.shape
+    if n < 2:
+        return x, F.one_hot(y, num_classes).float()
+    bh, bw = round(math.sqrt(strength) * h), round(math.sqrt(strength) * w)
+    donor = torch.randint(0, n - 1, (n,), generator=gen)
+    donor += donor >= torch.arange(n)
+    top = torch.randint(0, h - bh + 1, (n,), generator=gen)
+    left = torch.randint(0, w - bw + 1, (n,), generator=gen)
+    rows, cols = torch.arange(h).view(1, h, 1), torch.arange(w).view(1, 1, w)
+    inside = (
+        (rows >= top.view(n, 1, 1))
+        & (rows < (top + bh).view(n, 1, 1))
+        & (cols >= left.view(n, 1, 1))
+        & (cols < (left + bw).view(n, 1, 1))
+    )
+    x = torch.where(inside.unsqueeze(1), x[donor], x)
+    share = bh * bw / (h * w)
+    onehot = F.one_hot(y, num_classes).float()
+    return x, (1 - share) * onehot + share * onehot[donor]
+
+
 STRATEGIES: dict[str, Strategy] = {
     "gaussian_noise": gaussian_noise,
     "patch_recombine": patch_recombine,
     "patch_recombine_keep_label": patch_recombine_keep_label,
+    "cutmix_box": cutmix_box,
 }
 
 
