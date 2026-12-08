@@ -126,4 +126,14 @@ python experiments/run_dream.py --config configs/dream_fmnist_cutmix_box.yaml --
 python experiments/run_dream.py --config configs/dream_fmnist_recombine_rerun.yaml --seeds 0 1 2 3 4 5 6 7
 ```
 
+To compare with CutMix at the same 80-epoch budget, train CutMix for 60 and 80 epochs, then run
+dreams (or, with strength 0, clean epochs) on the 60-epoch CutMix models:
+
+```bash
+python experiments/run_baseline.py --config configs/baseline_fmnist_cutmix_wake.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_baseline.py --config configs/baseline_fmnist_cutmix_80.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_dream.py --config configs/dream_fmnist_cutmix_wake_recombine.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_dream.py --config configs/dream_fmnist_cutmix_wake_clean_restore.yaml --seeds 0 1 2 3 4 5 6 7
+```
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow.

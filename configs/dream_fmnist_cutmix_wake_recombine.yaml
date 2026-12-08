@@ -1,0 +1,26 @@
+# Recombination dreams on top of a CutMix wake phase: do dreams add anything to a model that was
+# already trained with CutMix? Starts from results/baseline_fmnist_cutmix_wake (run
+# baseline_fmnist_cutmix_wake.yaml first). CutMix stops in the dream phase: half of each batch is
+# clean, the other half is patch-recombination dreams labeled by area.
+# Otherwise the same as dream_fmnist_recombine.yaml (fresh optimizer, rho 0.5, 20 dream epochs).
+# Strength 0 is the control: 20 more clean epochs after the CutMix wake phase.
+name: dream_fmnist_cutmix_wake_recombine
+wake_run: results/baseline_fmnist_cutmix_wake
+
+dream:
+  strategy: patch_recombine
+  strength: 0.5         # set by the sweep: expected fraction of patches replaced
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original      # the strategy's own labels
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.0, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0]

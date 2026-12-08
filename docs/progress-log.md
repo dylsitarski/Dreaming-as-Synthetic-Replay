@@ -2,6 +2,27 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-08: CutMix at the same training budget (80 epochs)
+- Question: at the same 80 epochs, do dreams beat CutMix, and do they add anything on top of it? Same 8 seeds and same computer as the late-CutMix entry below. New runs: CutMix (alpha 1.0, half the batches) for 60 epochs (`configs/baseline_fmnist_cutmix_wake.yaml`) and for 80 epochs (`configs/baseline_fmnist_cutmix_80.yaml`); recombination dreams on the 60-epoch CutMix models, all 7 strengths (`configs/dream_fmnist_cutmix_wake_recombine.yaml`); and 20 clean epochs on the CutMix models with the restored Adam state (`configs/dream_fmnist_cutmix_wake_clean_restore.yaml`). The 60-epoch CutMix runs match epoch 60 of the 80-epoch runs exactly. Dream strengths are picked by mean validation accuracy. p is the exact sign-flip test over 8 seeds.
+
+  | run (80 epochs unless noted) | test acc % | test loss | vs plain wake (60) | vs CutMix 80 |
+  |---|---|---|---|---|
+  | plain, 60 epochs (wake model) | 85.55 ± 0.41 | 0.96 | | −0.53 |
+  | plain 60 + 20 clean | 85.60 ± 0.41 | 1.02 | +0.05 | −0.49 |
+  | plain 60 + late CutMix dreams (0.2) | 85.84 ± 0.26 | 0.43 | +0.29 | −0.25 |
+  | plain 60 + recombination dreams (0.35) | 85.91 ± 0.47 | 0.45 | +0.36 | −0.17 (2/8 better, p 0.27) |
+  | CutMix, 60 epochs | 85.88 ± 0.36 | 0.43 | +0.33 | −0.20 |
+  | CutMix, 80 epochs | 86.08 ± 0.52 | 0.43 | +0.53 | |
+  | CutMix 60 + recombination dreams (0.35) | 86.34 ± 0.53 | 0.44 | +0.79 | +0.26 |
+  | **CutMix 60 + 20 clean**, fresh Adam | **86.89 ± 0.27** | 0.70 | **+1.33 (8/8, p 0.008)** | **+0.80 (8/8, p 0.008)** |
+  | **CutMix 60 + 20 clean**, restored Adam | **86.85 ± 0.32** | 0.57 | +1.29 | +0.76 (8/8, p 0.008) |
+
+- At the same budget, no dream beats CutMix. Recombination dreams after plain training (85.91) end below CutMix for 80 epochs (86.08) and beat it on only 2 of 8 seeds, though the gap is not significant (p = 0.27).
+- The best result by far is the opposite order: CutMix first, then clean training. 20 clean epochs after 60 CutMix epochs reach 86.9%, +1.0 over the CutMix model they start from and +0.8 over continuing CutMix, on all 8 seeds. The fresh optimizer is not the cause: with the restored Adam state the result is the same (86.85, a difference of −0.04, p = 0.5). Most of the gain comes in the first 5 clean epochs (85.9% → 86.7%), while test loss rises again (0.43 → 0.70 with fresh Adam), so the model gets more accurate but more overconfident.
+- Recombination dreams on top of CutMix help a little (+0.46 at the validation pick, 6/8 seeds, p = 0.08) but much less than clean epochs, and validation picks strength 0 (clean) over every dream strength (87.45% vs at most 86.90%).
+- What it means: in this setup, the useful schedule is "train on mixed or distorted data, then consolidate on clean data", the reverse of the wake-then-dream order in the proposal. It fits Golatkar et al. (2019), who found that data augmentation matters mostly early in training (to be checked before citing), and the common practice of turning strong augmentation off for the last epochs. One reading for the report: the Overfitted Brain Hypothesis treats dreams as a correction after overfitting, but here distorted data works better before clean training than after it.
+- Next (team decision): whether to reframe the dream phase around this schedule (distorted phase, then clean phase; or alternating wake and dream phases), and whether to check it on CIFAR-10. Also check calibration, since the clean phase brings back overconfidence.
+
 ## 2026-12-08: Late CutMix vs recombination dreams
 - Question: do recombination dreams do more than CutMix applied after overfitting? New strategy `cutmix_box` (`configs/dream_fmnist_cutmix_box.yaml`): each dreamed image gets one square box from one other training image, covering a fraction `strength` of the area, labels mixed by area. This is standard CutMix with a fixed box size, run only in the dream phase. It matches `patch_recombine`'s expected pasted area, but in one box from one donor instead of grid patches from many. At strength 1 the box is the whole image, so a dream is just another clean training image.
 - Both sweeps ran with 8 seeds from the same wake checkpoints on one computer (Dylan's: seeds 0–2 are the committed October runs, seeds 3–7 retrained; 85.55% mean wake test accuracy). Patch recombination was rerun from those checkpoints (`configs/dream_fmnist_recombine_rerun.yaml`) so the comparison is seed by seed. Strength 0 (clean continuation) is shared. Changes are against each seed's wake model; p is the exact sign-flip test over 8 seeds, as in the 12-07 entry. The wake files committed under `results/baseline_fmnist/seed3`–`seed7` are still Colin's; the wake rows of these runs are in each dream `history.csv`.
