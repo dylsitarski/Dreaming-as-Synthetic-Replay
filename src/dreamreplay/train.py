@@ -31,20 +31,41 @@ def build_optimizer(model: nn.Module, cfg: dict) -> torch.optim.Optimizer:
     raise ValueError(f"Unknown optimizer {name!r}")
 
 
+ECE_BINS = 15
+
+
 @torch.no_grad()
 def evaluate(model: nn.Module, loader: DataLoader, device: torch.device) -> dict:
+    """Loss, accuracy and expected calibration error (ECE, 15 equal-width confidence bins)."""
     model.eval()
-    loss_sum, correct, n = 0.0, 0, 0
+    loss_sum, n = 0.0, 0
+    confs, hits = [], []
     for x, y in loader:
         x, y = x.to(device), y.to(device)
         logits = model(x)
         loss_sum += F.cross_entropy(logits, y, reduction="sum").item()
-        correct += (logits.argmax(1) == y).sum().item()
+        conf, pred = logits.softmax(1).max(1)
+        confs.append(conf.cpu())
+        hits.append((pred == y).float().cpu())
         n += len(y)
-    return {"loss": loss_sum / n, "acc": correct / n}
+    conf, hit = torch.cat(confs), torch.cat(hits)
+    return {"loss": loss_sum / n, "acc": hit.mean().item(), "ece": expected_calibration_error(conf, hit)}
+
+
+def expected_calibration_error(conf: torch.Tensor, hit: torch.Tensor, bins: int = ECE_BINS) -> float:
+    """Average |accuracy - confidence| over equal-width confidence bins, weighted by bin size."""
+    idx = (conf * bins).long().clamp(max=bins - 1)
+    ece = 0.0
+    for b in range(bins):
+        mask = idx == b
+        if mask.any():
+            ece += mask.float().mean().item() * (hit[mask].mean() - conf[mask].mean()).abs().item()
+    return ece
 
 
 BatchFn = Callable[[torch.Tensor, torch.Tensor], tuple[torch.Tensor, torch.Tensor]]
+# extra_loss(model) -> scalar added to every training step's loss (e.g. a weight anchor).
+ExtraLoss = Callable[[nn.Module], torch.Tensor]
 
 
 def train_epoch(
@@ -54,6 +75,7 @@ def train_epoch(
     device: torch.device,
     batch_fn: BatchFn | None = None,
     label_smoothing: float = 0.0,
+    extra_loss: ExtraLoss | None = None,
 ) -> None:
     model.train()
     for x, y in loader:
@@ -61,7 +83,10 @@ def train_epoch(
             x, y = batch_fn(x, y)
         x, y = x.to(device), y.to(device)
         opt.zero_grad()
-        F.cross_entropy(model(x), y, label_smoothing=label_smoothing).backward()
+        loss = F.cross_entropy(model(x), y, label_smoothing=label_smoothing)
+        if extra_loss is not None:
+            loss = loss + extra_loss(model)
+        loss.backward()
         opt.step()
 
 
@@ -77,6 +102,7 @@ def fit(
     log_every: int = 1,
     batch_fn: BatchFn | None = None,
     label_smoothing: float = 0.0,
+    extra_loss: ExtraLoss | None = None,
 ) -> list[dict]:
     """Train for `epochs` epochs and record metrics on every loader in `eval_loaders`.
 
@@ -87,7 +113,7 @@ def fit(
     history = [] if history is None else history
     start = history[-1]["epoch"] if history else 0
     for e in range(1, epochs + 1):
-        train_epoch(model, train_loader, opt, device, batch_fn, label_smoothing)
+        train_epoch(model, train_loader, opt, device, batch_fn, label_smoothing, extra_loss)
         if e % log_every and e != epochs:
             continue
         row = {"epoch": start + e, "phase": phase}

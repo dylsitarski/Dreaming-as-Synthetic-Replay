@@ -153,4 +153,18 @@ dream strategy as a training augmentation, and `train.clean_epochs` adds clean e
 augmented ones (with the same optimizer). `summary.json` then also records the model before the
 clean epochs under `before_clean`.
 
+Data-free dreams use no training data in the dream phase: each batch is made from the model
+alone, by inverting it from random pixels toward random classes (`source: invert`) or as plain
+random pixels (`source: noise`, the control). The model then trains toward the dreamed class
+(`labels: class`) or toward uniform targets (`labels: uniform`, unlearning), with an optional
+weight anchor to the wake model:
+
+```bash
+python experiments/run_dream.py --config configs/dream_fmnist_invert_unlearn.yaml --seeds 0 1 2
+python experiments/run_dream.py --config configs/dream_fmnist_invert_smooth_unlearn.yaml --seeds 0 1 2
+python experiments/run_dream.py --config configs/dream_fmnist_noise_unlearn.yaml --seeds 0 1 2
+python experiments/run_dream.py --config configs/dream_fmnist_invert_reinforce.yaml --seeds 0 1 2
+python experiments/show_inverted_dreams.py results/baseline_fmnist/seed0 docs/figures/inverted_dreams.png
+```
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow.

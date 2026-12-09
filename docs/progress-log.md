@@ -2,6 +2,35 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-09: Data-free dreams (model inversion, unlearning)
+- Definition agreed for the report: dreaming = training on synthetic inputs in an offline phase after wake training. Every dream so far distorted stored training images and kept half of each batch clean, so it could not be told apart from data augmentation. These dreams use no training data at all: no training image is loaded in the dream phase (`rho` is 0), and each batch is made from the model alone (`src/dreamreplay/data_free.py`, run with `run_dream.py` when `dream.source` is set).
+- How dreams are made: start from random pixels and adjust them for 50 steps until the current model assigns each to a random class (model inversion), with a total-variation penalty `tv` for smoothness. The control is the same random pixels without inversion (`source: noise`). Two targets: `class` (reinforce, as in generative replay) and `uniform` (unlearn: make the model less confident on its own dreams, after Crick and Mitchison's 1983 "reverse learning" theory of REM sleep; to be checked before citing). A weight anchor, `anchor × ||w − w_wake||²`, keeps the model near the wake model without data. Dream learning rate 1e-4 (10× below wake; at 1e-3 unlearning collapses to chance within one epoch), fresh Adam, 20 epochs of 32 steps (one wake epoch's worth). Calibration is now recorded for every evaluation (`*_ece`, expected calibration error, 15 bins).
+- What the dreams look like (`docs/figures/inverted_dreams.png`, `experiments/show_inverted_dreams.py`): nothing like clothes. With `tv` 0.1 they are high-contrast noise, and with `tv` 10 smooth gray blobs, yet the wake model gives its target class 99–100% confidence. It calls a flat gray square "Bag" at both settings. The model's own dreams show how overconfident it is off the data. (The model has no batch normalization, so the usual trick for natural-looking inversions is not available.)
+- Results, 3 seeds (0–2), final epoch, changes against each seed's wake model (85.27% test accuracy, test loss 0.99, ECE 11.4%):
+
+  | dreams (anchor) | val acc % | test acc change | test loss change | ECE change (points) |
+  |---|---|---|---|---|
+  | inverted, unlearn (10) | 76.99 | −8.74 | −0.23 | −5.1 |
+  | inverted, unlearn (30) | 83.39 | −2.65 | −0.13 | −0.2 |
+  | inverted, unlearn (100) | 85.81 | −0.33 | −0.08 | −0.2 |
+  | inverted, unlearn (300) | 86.30 | +0.01 | −0.04 | −0.2 |
+  | smooth inverted (tv 10), unlearn (30) | 84.83 | −1.22 | −0.17 | −0.3 |
+  | smooth inverted (tv 10), unlearn (100) | 85.95 | −0.26 | −0.08 | −0.2 |
+  | smooth inverted (tv 10), unlearn (300) | 86.28 | −0.05 | −0.03 | −0.1 |
+  | noise, unlearn (10) | 77.27 | −9.06 | +0.67 | +7.2 |
+  | noise, unlearn (100) | 81.63 | −4.63 | +0.41 | +3.8 |
+  | noise, unlearn (300) | 84.49 | −1.52 | +0.13 | +1.1 |
+  | inverted, reinforce (0) | 72.88 | −13.15 | +2.80 | +13.4 |
+  | inverted, reinforce (10) | 86.33 | +0.01 | 0.00 | 0.0 |
+
+- No data-free dream improves the wake model. Validation picks the strongest anchor for each variant, where the model barely changes (within ±0.05 points of test accuracy).
+- Unlearning on inverted dreams trades accuracy for test loss: the weaker the anchor, the lower the test loss and the lower the accuracy, on every seed. Calibration hardly moves unless accuracy collapses. The lower loss most likely comes from less confident wrong answers, as with temperature scaling, but that is not checked.
+- Inversion matters: unlearning on plain noise is worse at every anchor and makes loss and calibration worse too, while unlearning on the model's own dreams lowers test loss. So the dreams do target something the model uses on real images; removing it just costs accuracy as well.
+- Reinforce does nothing with an anchor (inverted dreams are already near-certain, so the loss is about 0) and is destructive without one (−13 points, one seed −29).
+- Seed-0 pilot (3 epochs, learning rates 1e-3 to 1e-5, anchors 0 to 100) agreed: every setting either collapsed, stayed put, or traded accuracy for loss.
+- What it means: with this model, dreaming without data does not consolidate anything useful. The wake model's dreams are fooling images, not memories, so there is little to replay and unlearning them removes useful features along with spurious ones. A model with a better picture of the data (a generator trained in the wake phase, or a model with batch normalization so inversions look natural) might dream more usefully.
+- Next (team decision): try a small generator (VAE) trained in the wake phase as the dream source, or stop here and write up the negative result alongside the distorted-then-clean schedule.
+
 ## 2026-12-08: Transformation dreams (blur, elastic) in both orders
 - Question: do transformation dreams help, and does the order matter? Two new strategies in `src/dreamreplay/dream.py`: `gaussian_blur` (Gaussian blur, sigma = strength × 8 px) and `elastic` (a random displacement field smoothed with sigma 3 px, scaled to strength × 8 px RMS). Unlike noise, a transformation never removes all class information, so strength 1 is calibrated by difficulty: the 8 wake models score about 28% on transformed test images at strength 1 for both. Wake-model test accuracy (%) on transformed test images:
 

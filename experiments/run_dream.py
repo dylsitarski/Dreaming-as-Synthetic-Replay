@@ -9,6 +9,9 @@ training continues with dream batches. The optimizer starts fresh with the wake 
 unless the config sets `dream.optimizer: restore`. Epoch numbers continue from the
 wake phase, so history.csv holds the whole run with a `phase` column (wake, then dream).
 
+With `dream.source` set (invert or noise), the dream phase is data-free: no training image is
+loaded, and every batch is made from the model alone (see src/dreamreplay/data_free.py).
+
 Outputs go to results/<name>/<key>=<value>/seed<k>/ as for run_baseline.py, with dream.pt in
 place of wake.pt. summary.json adds the wake-phase final metrics, so before/after is one lookup.
 """
@@ -21,10 +24,16 @@ import pandas as pd
 import torch
 import yaml
 
-from dreamreplay.data import load_splits, make_loader
+from dreamreplay.data import load_splits, make_loader, normalizer
+from dreamreplay.data_free import (
+    data_free_batch_fn,
+    placeholder_loader,
+    steps_per_epoch,
+    weight_anchor,
+)
 from dreamreplay.dream import dream_batch_fn
 from dreamreplay.models import build_model
-from dreamreplay.train import build_optimizer, fit
+from dreamreplay.train import build_optimizer, evaluate, fit
 from dreamreplay.utils import expand_sweep, get_device, load_config, set_seed
 
 FINAL_KEYS = ("epoch", "train_acc", "val_acc", "test_acc", "test_loss", "gap")
@@ -56,23 +65,46 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
     # optimizer state. Adam's state from the end of the wake phase was built while training loss
     # was near zero, so new gradients produce very large first steps and a sharp accuracy drop
     # (see the 2026-12-01 entries in docs/progress-log.md).
-    opt = build_optimizer(model, wake_cfg["optim"])
+    # `dream.lr` overrides the wake phase's learning rate (the data-free dreams need a smaller one).
+    opt = build_optimizer(model, {**wake_cfg["optim"], **({"lr": dcfg["lr"]} if "lr" in dcfg else {})})
     optimizer_mode = dcfg.get("optimizer", "fresh")
     if optimizer_mode == "restore":
         opt.load_state_dict(ckpt["optim"])
     elif optimizer_mode != "fresh":
         raise ValueError(f'dream.optimizer must be "restore" or "fresh", got {optimizer_mode!r}')
 
-    batch_fn = dream_batch_fn(
-        dcfg["strategy"],
-        dcfg["strength"],
-        dcfg["rho"],
-        dcfg.get("labels", "original"),
-        splits.num_classes,
-        seed,
-        teacher=model,
-    )
+    extra_loss = None
+    if "source" in dcfg:
+        # Data-free dreams: the training loader is replaced by empty batches, and every batch is
+        # made from the model alone.
+        size = splits.image_size
+        batch_fn = data_free_batch_fn(
+            model,
+            dcfg["source"],
+            dcfg["labels"],
+            splits.num_classes,
+            (splits.in_channels, size, size),
+            normalizer(wake_cfg["data"]["name"]),
+            seed,
+            dcfg.get("invert"),
+        )
+        train_loader = placeholder_loader(
+            steps_per_epoch(len(splits.train), tcfg["batch_size"]), tcfg["batch_size"]
+        )
+        extra_loss = weight_anchor(model, dcfg.get("anchor", 0.0))
+    else:
+        batch_fn = dream_batch_fn(
+            dcfg["strategy"],
+            dcfg["strength"],
+            dcfg["rho"],
+            dcfg.get("labels", "original"),
+            splits.num_classes,
+            seed,
+            teacher=model,
+        )
 
+    # Wake histories predate the ECE column, so measure the wake model's test calibration here.
+    wake_test_ece = evaluate(model, eval_loaders["test"], device)["ece"]
     history = pd.read_csv(wake_dir / "history.csv").to_dict("records")
     wake_final = history[-1]
     history = fit(
@@ -86,6 +118,7 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
         history=history,
         log_every=tcfg.get("log_every", 1),
         batch_fn=batch_fn,
+        extra_loss=extra_loss,
     )
 
     out = out_root / cfg["name"] / cfg.get("run", "") / f"seed{seed}"
@@ -102,6 +135,8 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
         "seed": seed,
         "final": {k: final[k] for k in FINAL_KEYS},
         "wake_final": {k: wake_final[k] for k in FINAL_KEYS},
+        "test_ece": final["test_ece"],
+        "wake_test_ece": wake_test_ece,
         "best_val_epoch": best_val["epoch"],
         "test_acc_at_best_val": best_val["test_acc"],
     }

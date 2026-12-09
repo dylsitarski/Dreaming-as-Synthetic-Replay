@@ -1,0 +1,19 @@
+name: dream_fmnist_invert_smooth_unlearn
+wake_run: results/baseline_fmnist
+dream:
+  source: invert
+  labels: uniform
+  anchor: 100.0
+  lr: 0.0001
+  optimizer: fresh
+  epochs: 20
+  invert:
+    steps: 50
+    lr: 0.05
+    tv: 10.0
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+device: auto
+run: anchor=100.0
