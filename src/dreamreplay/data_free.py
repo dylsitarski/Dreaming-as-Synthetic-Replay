@@ -7,12 +7,16 @@ made from scratch:
   assigns each image to a randomly chosen class (model inversion). A total-variation penalty keeps
   the images smooth; pixels stay in the valid range. The model has no batch normalization, so
   there are no stored statistics to make the images look natural, and they usually do not.
+- `vae`: samples from a conditional VAE trained on the wake phase's training images
+  (`experiments/train_vae.py`), at a chosen latent temperature. The VAE has seen the data, but the
+  dream phase only sees its samples.
 - `noise`: the same random starting pixels without inversion (the control: does inversion matter,
   or would any off-distribution input do?).
 
 The model then trains on the dreams toward one of two targets:
 
 - `class` (reinforce): the class each dream was inverted toward, as in generative replay.
+- `teacher`: the soft predictions of a frozen copy of the wake model (self-distillation).
 - `uniform` (unlearn): equal probability for every class, so the model becomes less confident on
   its own dreams, as in Crick and Mitchison's "reverse learning" theory of REM sleep.
 
@@ -24,6 +28,7 @@ Configured under `dream` in a config, for example:
             invert: {steps: 50, lr: 0.05, tv: 0.1}}
 """
 
+import copy
 import math
 from collections.abc import Callable
 
@@ -33,8 +38,8 @@ from torch import nn
 
 from dreamreplay.train import BatchFn
 
-SOURCES = ("invert", "noise")
-LABELS = ("class", "uniform")
+SOURCES = ("invert", "noise", "vae")
+LABELS = ("class", "teacher", "uniform")
 INVERT_DEFAULTS = {"steps": 50, "lr": 0.05, "tv": 0.1}
 
 
@@ -82,11 +87,14 @@ def data_free_batch_fn(
     normalize: Callable[[torch.Tensor], torch.Tensor],
     seed: int,
     invert_cfg: dict | None = None,
+    vae: nn.Module | None = None,
+    temperature: float = 1.0,
 ) -> BatchFn:
     """Build a `batch_fn` that ignores its input batch and returns a batch of fresh dreams.
 
     Dreams are inverted from `model` as it is at that step (not a frozen copy), so they follow the
-    model as it changes during the dream phase.
+    model as it changes during the dream phase. For `source="vae"`, pass the trained VAE as `vae`;
+    `temperature` scales its latent samples.
     """
     if source not in SOURCES:
         raise ValueError(f"dream.source must be one of {SOURCES}, got {source!r}")
@@ -94,6 +102,13 @@ def data_free_batch_fn(
         raise ValueError(f"dream.labels must be one of {LABELS} for data-free dreams, got {labels!r}")
     if source == "noise" and labels == "class":
         raise ValueError('noise dreams have no class to reinforce; use labels: uniform')
+    if source == "vae" and vae is None:
+        raise ValueError('source="vae" needs the trained VAE as `vae`')
+    teacher = None
+    if labels == "teacher":
+        teacher = copy.deepcopy(model).eval()
+        for p in teacher.parameters():
+            p.requires_grad_(False)
     icfg = {**INVERT_DEFAULTS, **(invert_cfg or {})}
     gen = torch.Generator().manual_seed(seed)
 
@@ -104,8 +119,13 @@ def data_free_batch_fn(
         classes = torch.randint(num_classes, (n,), generator=gen).to(device)
         if source == "invert":
             pixels = invert(model, pixels, classes, normalize, **icfg)
+        elif source == "vae":
+            pixels = vae.sample(classes, temperature, gen)
         if labels == "class":
             target = classes
+        elif labels == "teacher":
+            with torch.no_grad():
+                target = teacher(normalize(pixels)).softmax(1)
         else:
             target = torch.full((n, num_classes), 1 / num_classes, device=device)
         return normalize(pixels), target

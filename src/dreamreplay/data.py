@@ -58,6 +58,12 @@ def normalizer(name: str):
     return lambda x: (x - mean.to(x.device)) / std.to(x.device)
 
 
+def denormalizer(name: str):
+    """Return the inverse of `normalizer`: normalized images back to pixels in [0, 1]."""
+    mean, std = (torch.tensor(v).view(1, -1, 1, 1) for v in _STATS[name])
+    return lambda x: x * std.to(x.device) + mean.to(x.device)
+
+
 def black_level(name: str) -> torch.Tensor:
     """Value of a black pixel after normalization, shape (1, C, 1, 1).
 

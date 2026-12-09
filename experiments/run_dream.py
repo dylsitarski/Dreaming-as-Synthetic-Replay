@@ -10,7 +10,8 @@ unless the config sets `dream.optimizer: restore`. Epoch numbers continue from t
 wake phase, so history.csv holds the whole run with a `phase` column (wake, then dream).
 
 With `dream.source` set (invert or noise), the dream phase is data-free: no training image is
-loaded, and every batch is made from the model alone (see src/dreamreplay/data_free.py).
+loaded, and every batch is made from the model alone or from a VAE trained in the wake phase (`vae_run`,
+see experiments/train_vae.py and src/dreamreplay/data_free.py).
 
 Outputs go to results/<name>/<key>=<value>/seed<k>/ as for run_baseline.py, with dream.pt in
 place of wake.pt. summary.json adds the wake-phase final metrics, so before/after is one lookup.
@@ -35,6 +36,15 @@ from dreamreplay.dream import dream_batch_fn
 from dreamreplay.models import build_model
 from dreamreplay.train import build_optimizer, evaluate, fit
 from dreamreplay.utils import expand_sweep, get_device, load_config, set_seed
+from dreamreplay.vae import ConditionalVAE
+
+def load_vae(cfg: dict, seed: int, splits, device) -> ConditionalVAE:
+    """Load the dream generator trained by train_vae.py for this seed (`vae_run` in the config)."""
+    ckpt = torch.load(Path(cfg["vae_run"]) / f"seed{seed}" / "vae.pt", map_location=device)
+    vae = ConditionalVAE(splits.in_channels, splits.num_classes, splits.image_size, **ckpt["args"])
+    vae.load_state_dict(ckpt["model"])
+    return vae.to(device).eval()
+
 
 FINAL_KEYS = ("epoch", "train_acc", "val_acc", "test_acc", "test_loss", "gap")
 
@@ -87,6 +97,8 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
             normalizer(wake_cfg["data"]["name"]),
             seed,
             dcfg.get("invert"),
+            vae=load_vae(cfg, seed, splits, device) if dcfg["source"] == "vae" else None,
+            temperature=dcfg.get("temperature", 1.0),
         )
         train_loader = placeholder_loader(
             steps_per_epoch(len(splits.train), tcfg["batch_size"]), tcfg["batch_size"]

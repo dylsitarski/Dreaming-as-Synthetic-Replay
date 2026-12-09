@@ -167,4 +167,13 @@ python experiments/run_dream.py --config configs/dream_fmnist_invert_reinforce.y
 python experiments/show_inverted_dreams.py results/baseline_fmnist/seed0 docs/figures/inverted_dreams.png
 ```
 
+VAE dreams come from a conditional VAE trained on each seed's training images in the wake phase;
+the dream phase only sees its samples (`source: vae`, latent `temperature` as the strength):
+
+```bash
+python experiments/train_vae.py --config configs/vae_fmnist.yaml --seeds 0 1 2
+python experiments/run_dream.py --config configs/dream_fmnist_vae_class.yaml --seeds 0 1 2
+python experiments/run_dream.py --config configs/dream_fmnist_vae_teacher.yaml --seeds 0 1 2
+```
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow.

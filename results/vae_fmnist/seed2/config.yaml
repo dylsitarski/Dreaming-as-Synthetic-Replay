@@ -1,0 +1,13 @@
+name: vae_fmnist
+wake_run: results/baseline_fmnist
+vae:
+  latent: 16
+  width: 32
+  hidden: 256
+train:
+  epochs: 75
+  batch_size: 64
+  lr: 0.001
+  beta: 1.0
+  log_every: 25
+device: auto

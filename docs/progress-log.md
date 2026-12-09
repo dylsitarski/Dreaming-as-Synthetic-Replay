@@ -2,6 +2,27 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-09: Data-free dreams from a VAE trained in the wake phase
+- Question: inverted dreams looked nothing like clothes (entry below). Do dreams from a generator that has learned what the data looks like work better? A conditional VAE (`src/dreamreplay/vae.py`; latent 16, two conv layers each way) is trained on each seed's 2,000 training images (`experiments/train_vae.py`, `configs/vae_fmnist.yaml`). It trains for 75 epochs, where validation loss was lowest on seed 0, and overfits after that. The dream phase still loads no training image: each batch is VAE samples for random classes, with latent temperature T (z ~ N(0, T²)) as the dream strength. T 0.5 gives typical items, T 2 strange ones (`docs/figures/vae_dreams.png`, seed 0, one row per class). Two labels: `class`, the class the VAE was asked to draw (generative replay), and `teacher`, the frozen wake model's soft predictions (self-distillation). No anchor; `rho` 0; 20 epochs of 32 steps; fresh Adam.
+- The samples are recognisable but not reliable: the wake models agree with the VAE's class on 78% of samples at T 0.5, 57% at T 1 and 33% at T 2 (mean of seeds 0–2), while staying about 89% confident.
+- Pilot (seed 0, 6 epochs): class labels lose 2–12 points at both learning rates tried; teacher labels do nothing at 1e-4 and lose 0.3–0.7 points at 1e-3. The 3-seed runs use 1e-4 for class labels (`configs/dream_fmnist_vae_class.yaml`) and 1e-3 for teacher labels (`configs/dream_fmnist_vae_teacher.yaml`).
+- Results, 3 seeds (0–2), final epoch, changes against each seed's wake model (85.27%, test loss 0.99, ECE 11.4%):
+
+  | dreams (temperature) | val acc % | test acc change (per seed) | test loss change | ECE change (points) |
+  |---|---|---|---|---|
+  | VAE, class labels (0.5) | 76.00 | −9.55 (−10.4, −8.9, −9.4) | +0.86 | +7.8 |
+  | VAE, class labels (1) | 77.17 | −8.41 (−7.5, −7.9, −9.8) | +0.04 | +2.6 |
+  | VAE, class labels (2) | 78.79 | −6.23 (−5.3, −5.9, −7.6) | −0.35 | −8.6 |
+  | VAE, teacher labels (0.5) | 85.46 | −0.67 (−0.6, −0.7, −0.7) | −0.05 | +0.1 |
+  | VAE, teacher labels (1) | 85.75 | −0.37 (−0.3, −0.6, −0.2) | −0.08 | −0.1 |
+  | VAE, teacher labels (2) | 85.67 | −0.62 (−0.6, −0.6, −0.7) | −0.13 | −0.3 |
+
+- No VAE dream improves the wake model, at any temperature, on any seed. Picking the dream epoch by validation accuracy does not change this: the best seed gains +0.03 (teacher labels, T 0.5); class labels are still 2–7 points down.
+- Class labels replace the classifier's knowledge with the VAE's blurrier and often wrong version of each class. Only at T 2 do they buy something: calibration error falls from 11.4% to 2.8% (and test loss by 0.35), for 6 points of accuracy.
+- Teacher labels keep the model close to where it was, losing 0.4–0.7 points. Self-distillation on the model's own predictions cannot add knowledge; at best it smooths the model, and here even that costs a little.
+- What it means, with the inversion entry below: in this setup no data-free dream we have tried helps. Dreams from the model alone are fooling images; dreams from a generator are worse data than the data. The one consistent effect is lower test loss, always paid for in accuracy, except for teacher-labelled VAE dreams, which lower loss and cost about half a point. A dream only helped when it was built from real images and mixed with them (recombination), and the best schedule overall uses real distorted images before clean training.
+- Next (team decision): write up the dream results as a negative result alongside the distorted-then-clean schedule; or, if continuing, test whether dreams help when data is scarce for one class (the ankle-boot design discussed on 12-08), where a generator might add more than it costs.
+
 ## 2026-12-09: Data-free dreams (model inversion, unlearning)
 - Definition agreed for the report: dreaming = training on synthetic inputs in an offline phase after wake training. Every dream so far distorted stored training images and kept half of each batch clean, so it could not be told apart from data augmentation. These dreams use no training data at all: no training image is loaded in the dream phase (`rho` is 0), and each batch is made from the model alone (`src/dreamreplay/data_free.py`, run with `run_dream.py` when `dream.source` is set).
 - How dreams are made: start from random pixels and adjust them for 50 steps until the current model assigns each to a random class (model inversion), with a total-variation penalty `tv` for smoothness. The control is the same random pixels without inversion (`source: noise`). Two targets: `class` (reinforce, as in generative replay) and `uniform` (unlearn: make the model less confident on its own dreams, after Crick and Mitchison's 1983 "reverse learning" theory of REM sleep; to be checked before citing). A weight anchor, `anchor × ||w − w_wake||²`, keeps the model near the wake model without data. Dream learning rate 1e-4 (10× below wake; at 1e-3 unlearning collapses to chance within one epoch), fresh Adam, 20 epochs of 32 steps (one wake epoch's worth). Calibration is now recorded for every evaluation (`*_ece`, expected calibration error, 15 bins).

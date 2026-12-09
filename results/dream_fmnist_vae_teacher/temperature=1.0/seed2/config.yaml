@@ -1,0 +1,17 @@
+name: dream_fmnist_vae_teacher
+wake_run: results/baseline_fmnist
+vae_run: results/vae_fmnist
+dream:
+  source: vae
+  labels: teacher
+  temperature: 1.0
+  anchor: 0.0
+  lr: 0.001
+  optimizer: fresh
+  epochs: 20
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+device: auto
+run: temperature=1.0
