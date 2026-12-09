@@ -1,12 +1,14 @@
 """Dream-phase batches: distorted replay of training images, mixed with clean replay.
 
 A dream strategy is a function `(x, y, strength, gen, num_classes) -> (x, target)`. `strength`
-runs from 0 to 1: 0 returns the images unchanged, and 1 leaves no class information in them.
+runs from 0 to 1: 0 returns the images unchanged, and 1 is the strongest setting (no class
+information left for noise and recombination; calibrated for transformations, see below).
 Strategies draw all randomness from `gen`, so runs are reproducible. `target` is class indices or
 per-class probabilities (`num_classes` wide), as for `batch_fn` in `train.py`.
 
-Two kinds so far: distortion (`gaussian_noise`) and recombination (`patch_recombine`,
-`patch_recombine_keep_label`), which builds each dream from patches of other training images.
+Three kinds: distortion (`gaussian_noise`), transformation (`gaussian_blur`, `elastic`), which
+changes an image's shape or detail but keeps its content, and recombination (`patch_recombine`,
+`patch_recombine_keep_label`, `cutmix_box`), which builds each dream from other training images.
 
 `dream_batch_fn` turns a strategy into a `batch_fn` for `fit`. In each batch, a fraction `rho`
 of the images stay clean and the rest are dreamed, freshly every batch (see the protocol in
@@ -48,6 +50,64 @@ def gaussian_noise(
     """
     noise = torch.randn(x.shape, generator=gen)
     return math.sqrt(1 - strength) * x + math.sqrt(strength) * noise, y
+
+
+# Transformation dreams. Unlike noise, they never remove all class information (a blurred
+# silhouette still says "shoe"), so strength 1 is calibrated instead: the plain wake models score
+# about 28% on test images transformed at strength 1, and the two transformations lower accuracy
+# alike at every strength (see the transformation entry in docs/progress-log.md).
+BLUR_MAX_SIGMA = 8.0  # Gaussian blur width in pixels at strength 1
+ELASTIC_MAX_SHIFT = 8.0  # RMS pixel displacement of elastic warps at strength 1
+ELASTIC_SMOOTHNESS = 3.0  # width in pixels of the Gaussian that smooths the displacement field
+
+
+def _smooth(x: torch.Tensor, sigma: float) -> torch.Tensor:
+    """Separable Gaussian blur of (n, c, h, w) images, edges extended (replicate padding)."""
+    if sigma <= 0:
+        return x
+    radius = math.ceil(3 * sigma)
+    t = torch.arange(-radius, radius + 1, dtype=x.dtype)
+    k = torch.exp(-(t**2) / (2 * sigma**2))
+    k = k / k.sum()
+    n, c, h, w = x.shape
+    x = x.reshape(n * c, 1, h, w)
+    x = F.conv2d(F.pad(x, (radius, radius, 0, 0), mode="replicate"), k.view(1, 1, 1, -1))
+    x = F.conv2d(F.pad(x, (0, 0, radius, radius), mode="replicate"), k.view(1, 1, -1, 1))
+    return x.reshape(n, c, h, w)
+
+
+def gaussian_blur(
+    x: torch.Tensor, y: torch.Tensor, strength: float, gen: torch.Generator, num_classes: int
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Blur each image with a Gaussian of width `strength * BLUR_MAX_SIGMA` pixels.
+
+    Keeps the coarse layout and removes detail, like the low-detail, gist-like imagery reported
+    for dreams. Deterministic: `gen` is not used.
+    """
+    return _smooth(x, strength * BLUR_MAX_SIGMA), y
+
+
+def elastic(
+    x: torch.Tensor, y: torch.Tensor, strength: float, gen: torch.Generator, num_classes: int
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Warp each image with a smooth random displacement field (Simard et al., 2003).
+
+    The field is uniform noise smoothed by a Gaussian of width ELASTIC_SMOOTHNESS pixels, then
+    scaled so its RMS displacement is `strength * ELASTIC_MAX_SHIFT` pixels. Parts of the image
+    keep their content but move and bend, like the unstable, morphing shapes reported in dreams.
+    Pixels pulled from outside the image take the nearest edge value.
+    """
+    n, _, h, w = x.shape
+    if strength == 0:
+        return x, y
+    field = _smooth(torch.rand(n, 2, h, w, generator=gen) * 2 - 1, ELASTIC_SMOOTHNESS)
+    rms = field.pow(2).sum(1).mean((1, 2)).sqrt().view(n, 1, 1, 1)
+    field = field / rms * (strength * ELASTIC_MAX_SHIFT)  # pixels
+    rows, cols = torch.meshgrid(torch.arange(h), torch.arange(w), indexing="ij")
+    src_x = (cols + field[:, 0]) * 2 / (w - 1) - 1  # grid_sample wants coordinates in [-1, 1]
+    src_y = (rows + field[:, 1]) * 2 / (h - 1) - 1
+    grid = torch.stack([src_x, src_y], dim=-1).to(x.dtype)
+    return F.grid_sample(x, grid, mode="bilinear", padding_mode="border", align_corners=True), y
 
 
 def _recombine(
@@ -137,6 +197,8 @@ def cutmix_box(
 
 STRATEGIES: dict[str, Strategy] = {
     "gaussian_noise": gaussian_noise,
+    "gaussian_blur": gaussian_blur,
+    "elastic": elastic,
     "patch_recombine": patch_recombine,
     "patch_recombine_keep_label": patch_recombine_keep_label,
     "cutmix_box": cutmix_box,

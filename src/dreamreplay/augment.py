@@ -8,6 +8,7 @@ Configured under `train.augment` in a config, for example:
     augment: {name: standard, max_shift: 2, flip: true}
     augment: {name: mixup, alpha: 0.4}
     augment: {name: cutmix, alpha: 1.0, prob: 0.5}
+    augment: {name: dream, strategy: gaussian_blur, strength: 0.35, rho: 0.5}
 """
 
 import math
@@ -106,4 +107,12 @@ def build_batch_fn(
         return mixup(cfg["alpha"], num_classes, seed)
     if name == "cutmix":
         return cutmix(cfg["alpha"], cfg.get("prob", 0.5), num_classes, seed)
+    if name == "dream":
+        # A dream strategy used during wake training, for the "distorted first, then clean"
+        # order: a fraction 1 - rho of every batch is dreamed, with the strategy's own labels.
+        from dreamreplay.dream import dream_batch_fn
+
+        return dream_batch_fn(
+            cfg["strategy"], cfg["strength"], cfg.get("rho", 0.5), "original", num_classes, seed
+        )
     raise ValueError(f"Unknown augmentation {name!r}")

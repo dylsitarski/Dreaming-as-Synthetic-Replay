@@ -1,0 +1,26 @@
+# Transformation dreams, proposal order (wake, then dream):
+# Gaussian blur of width strength x 8 pixels (detail removed, layout kept).
+# Dreamed images keep their original labels. At strength 1 the plain wake models score about 28%
+# on transformed test images. Otherwise the same as dream_fmnist_recombine_rerun.yaml (fresh
+# optimizer, rho 0.5, 20 dream epochs, the same 8 wake checkpoints). Strength 0 (the
+# clean-continuation control) is not repeated; use dream_fmnist_recombine_rerun's.
+name: dream_fmnist_blur
+wake_run: results/baseline_fmnist
+
+dream:
+  strategy: gaussian_blur
+  strength: 0.5         # set by the sweep
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.1, 0.2, 0.35, 0.5, 0.75, 1.0]

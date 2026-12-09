@@ -136,4 +136,21 @@ python experiments/run_dream.py --config configs/dream_fmnist_cutmix_wake_recomb
 python experiments/run_dream.py --config configs/dream_fmnist_cutmix_wake_clean_restore.yaml --seeds 0 1 2 3 4 5 6 7
 ```
 
+Transformation dreams blur (`gaussian_blur`) or elastically warp (`elastic`) each dreamed image.
+Their strength 1 is calibrated so the wake models score about 28% on transformed test images
+(blur sigma 8 px; elastic displacement with 8 px RMS, smoothed with sigma 3 px). To run them in
+both orders, dreams after the wake phase, or transformed training first and clean epochs after:
+
+```bash
+python experiments/run_dream.py --config configs/dream_fmnist_blur.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_dream.py --config configs/dream_fmnist_elastic.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_baseline.py --config configs/baseline_fmnist_blur_then_clean.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_baseline.py --config configs/baseline_fmnist_elastic_then_clean.yaml --seeds 0 1 2 3 4 5 6 7
+```
+
+In a baseline config, `augment: {name: dream, strategy: ..., strength: ..., rho: ...}` uses any
+dream strategy as a training augmentation, and `train.clean_epochs` adds clean epochs after the
+augmented ones (with the same optimizer). `summary.json` then also records the model before the
+clean epochs under `before_clean`.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow.

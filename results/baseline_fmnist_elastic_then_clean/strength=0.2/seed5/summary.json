@@ -1,0 +1,19 @@
+{
+  "seed": 5,
+  "final": {
+    "epoch": 80,
+    "train_acc": 1.0,
+    "val_acc": 0.8662,
+    "test_acc": 0.8621,
+    "gap": 0.13790000000000002
+  },
+  "best_val_epoch": 63,
+  "test_acc_at_best_val": 0.8619,
+  "before_clean": {
+    "epoch": 60,
+    "train_acc": 0.9905,
+    "val_acc": 0.8486,
+    "test_acc": 0.8441,
+    "gap": 0.14640000000000009
+  }
+}

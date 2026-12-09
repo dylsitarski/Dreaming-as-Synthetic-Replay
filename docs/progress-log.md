@@ -2,6 +2,40 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-08: Transformation dreams (blur, elastic) in both orders
+- Question: do transformation dreams help, and does the order matter? Two new strategies in `src/dreamreplay/dream.py`: `gaussian_blur` (Gaussian blur, sigma = strength × 8 px) and `elastic` (a random displacement field smoothed with sigma 3 px, scaled to strength × 8 px RMS). Unlike noise, a transformation never removes all class information, so strength 1 is calibrated by difficulty: the 8 wake models score about 28% on transformed test images at strength 1 for both. Wake-model test accuracy (%) on transformed test images:
+
+  | strength | 0 | 0.1 | 0.2 | 0.35 | 0.5 | 0.75 | 1.0 |
+  |---|---|---|---|---|---|---|---|
+  | noise (for reference) | 85.3 | 83.1 | 78.7 | 64.6 | 46.9 | 19.9 | 10.0 |
+  | blur | 85.3 | 82.0 | 69.2 | 55.3 | 45.4 | 32.8 | 27.8 |
+  | elastic | 85.3 | 82.3 | 77.5 | 66.6 | 54.7 | 38.5 | 28.1 |
+
+- Order A (proposal): 60 wake epochs, then 20 dream epochs (`configs/dream_fmnist_blur.yaml`, `configs/dream_fmnist_elastic.yaml`; fresh Adam, rho 0.5, original labels). Order B (reverse): 60 epochs with the same transformation applied to half of each batch, then 20 clean epochs with the same optimizer (`configs/baseline_fmnist_blur_then_clean.yaml`, `configs/baseline_fmnist_elastic_then_clean.yaml`; `augment: {name: dream, ...}` and the new `train.clean_epochs`). Same 8 seeds and wake checkpoints as the CutMix entry below, so all 80-epoch rows compare seed by seed. Strengths are picked by mean validation accuracy; p is the exact sign-flip test over 8 seeds. Changes are against the plain 60-epoch wake model (85.55%).
+
+  | strength | 0.1 | 0.2 | 0.35 | 0.5 | 0.75 | 1.0 |
+  |---|---|---|---|---|---|---|
+  | blur, A: wake → dream | −1.14 | −0.96 | −1.29 | −1.39 | −1.22 | −1.52 |
+  | blur, B: 60 epochs only | −0.42 | −1.39 | −1.27 | −1.15 | −0.98 | −1.01 |
+  | blur, B: then 20 clean | −0.25 | −0.41 | −0.42 | −0.36 | −0.42 | −0.28 |
+  | elastic, A: wake → dream | −0.50 | −0.21 | −0.45 | −0.65 | −1.25 | −1.31 |
+  | elastic, B: 60 epochs only | −0.20 | +0.04 | −0.16 | −0.67 | −1.11 | −1.06 |
+  | elastic, B: then 20 clean | +0.81 | **+0.96** | +0.82 | +0.41 | +0.14 | −0.02 |
+
+  | run (80 epochs, validation-picked strength) | test acc % | test loss | vs plain wake | vs CutMix 80 |
+  |---|---|---|---|---|
+  | blur dreams (0.2) | 84.59 ± 0.62 | 1.27 | −0.96 (0/8) | −1.49 (0/8, p 0.008) |
+  | blur 60 → 20 clean (0.1) | 85.30 ± 0.49 | 1.28 | −0.25 (1/8) | −0.78 (1/8, p 0.02) |
+  | elastic dreams (0.1) | 85.05 ± 0.41 | 0.75 | −0.50 (0/8) | −1.03 (0/8, p 0.008) |
+  | **elastic 60 → 20 clean (0.2)** | **86.51 ± 0.36** | 0.82 | **+0.96 (8/8, p 0.008)** | +0.42 (6/8, p 0.09) |
+  | CutMix 60 → 20 clean, restored Adam | 86.85 ± 0.32 | 0.57 | +1.29 | +0.76 |
+
+- No transformation dream helps. Blur dreams lower test accuracy at every strength on every seed, by about 1 point even at the mildest strength; blurred images seem to teach the model features that do not transfer to sharp ones. Elastic dreams cost less (−0.21 at best) but never beat the wake model. This matches noise dreams with original labels, and unlike recombination dreams, these keep the original label, so they add no label mixing.
+- The order matters a lot. For both transformations, the reverse order (transformed training, then clean) beats the proposal order on all 8 seeds: +0.71 for blur and +1.46 for elastic at each order's validation pick (p 0.008 for both). The clean epochs themselves add +0.17 (blur) and +0.91 (elastic) over the transformed model they start from, all 8 seeds.
+- Elastic, then clean, reaches 86.51%, the second-best result so far, ahead of CutMix for 80 epochs (+0.42, 6/8 seeds, p 0.09) but behind CutMix, then clean (−0.34, 1/8 seeds better, p 0.10). Blur, then clean, still ends below the plain wake model.
+- What it means: this repeats the CutMix result with a different kind of distortion. A distortion that keeps the label and stays realistic (elastic) helps when it comes first and clean training follows; the same distortion used as a dream after training hurts. A distortion that changes the image statistics (blur) hurts in either order. So for the report, the useful finding is the schedule (distorted phase, then a clean consolidation phase), not dreaming after overfitting.
+- Next (team decision): whether to make the distorted-then-clean schedule the main method, and whether to try CutMix plus elastic in the first phase, alternating phases, and CIFAR-10.
+
 ## 2026-12-08: CutMix at the same training budget (80 epochs)
 - Question: at the same 80 epochs, do dreams beat CutMix, and do they add anything on top of it? Same 8 seeds and same computer as the late-CutMix entry below. New runs: CutMix (alpha 1.0, half the batches) for 60 epochs (`configs/baseline_fmnist_cutmix_wake.yaml`) and for 80 epochs (`configs/baseline_fmnist_cutmix_80.yaml`); recombination dreams on the 60-epoch CutMix models, all 7 strengths (`configs/dream_fmnist_cutmix_wake_recombine.yaml`); and 20 clean epochs on the CutMix models with the restored Adam state (`configs/dream_fmnist_cutmix_wake_clean_restore.yaml`). The 60-epoch CutMix runs match epoch 60 of the 80-epoch runs exactly. Dream strengths are picked by mean validation accuracy. p is the exact sign-flip test over 8 seeds.
 

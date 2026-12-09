@@ -1,0 +1,37 @@
+# Transformation dreams, reverse order (distorted first, then clean): for 60 epochs, half
+# of every batch is blurred (Gaussian of width strength x 8 pixels), with original labels;
+# then 20 clean epochs with the same optimizer: 80 epochs, like the dream runs. Epoch 60 is
+# the transformation-only result.
+# Compare with dream_fmnist_blur.yaml (the proposal order) and with CutMix followed by clean
+# epochs (dream_fmnist_cutmix_wake_clean_restore.yaml).
+name: baseline_fmnist_blur_then_clean
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # balanced: 200 per class
+  val_size: 5000        # drawn from training images that are not in the train subset
+  root: data
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 60
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+  clean_epochs: 20      # then 20 clean epochs, same optimizer
+  augment: {name: dream, strategy: gaussian_blur, strength: 0.5, rho: 0.5}
+
+device: auto
+
+sweep:
+  train.augment.strength: [0.1, 0.2, 0.35, 0.5, 0.75, 1.0]
