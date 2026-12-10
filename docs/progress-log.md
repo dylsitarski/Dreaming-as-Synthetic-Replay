@@ -2,6 +2,9 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-10: Results write-up
+- The dream-phase results so far are written up in a Claude Doc: [Dreaming as synthetic replay: results](https://claude.ai/artifact/NyNu3c7iBJinknMfM9DcVS). It covers the setup, dreams built from training images, the order comparison (distorted, then clean training), the data-free dreams, what they mean for the Overfitted Brain Hypothesis, and limitations. Its three citations (Hoel 2021, Crick and Mitchison 1983, Golatkar et al. 2019) were checked against the sources.
+
 ## 2026-12-09: Data-free dreams from a VAE trained in the wake phase
 - Question: inverted dreams looked nothing like clothes (entry below). Do dreams from a generator that has learned what the data looks like work better? A conditional VAE (`src/dreamreplay/vae.py`; latent 16, two conv layers each way) is trained on each seed's 2,000 training images (`experiments/train_vae.py`, `configs/vae_fmnist.yaml`). It trains for 75 epochs, where validation loss was lowest on seed 0, and overfits after that. The dream phase still loads no training image: each batch is VAE samples for random classes, with latent temperature T (z ~ N(0, T²)) as the dream strength. T 0.5 gives typical items, T 2 strange ones (`docs/figures/vae_dreams.png`, seed 0, one row per class). Two labels: `class`, the class the VAE was asked to draw (generative replay), and `teacher`, the frozen wake model's soft predictions (self-distillation). No anchor; `rho` 0; 20 epochs of 32 steps; fresh Adam.
 - The samples are recognisable but not reliable: the wake models agree with the VAE's class on 78% of samples at T 0.5, 57% at T 1 and 33% at T 2 (mean of seeds 0–2), while staying about 89% confident.
