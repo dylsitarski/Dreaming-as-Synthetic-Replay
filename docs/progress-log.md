@@ -2,6 +2,32 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-10: Single-class scarcity (20 ankle boots or 20 trousers)
+- Question (design from the 12-08 discussion): do dreams help more when one class has little data? Each seed's balanced split is cut to 20 images of one class, with 200 of every other class (`data.class_counts`; the other 1,800 training images and the val and test sets are the same as `baseline_fmnist`). Two rare classes: **ankle boot**, which has close relatives (sandal, sneaker), and **trouser**, which has none. If dreams help by interpolating from related classes, they should help ankle boot more.
+- Arms, all at 80 epochs: 60 plain wake epochs (`configs/baseline_fmnist_rare_{boot,trouser}.yaml`), then 20 epochs of clean continuation, patch-recombination dreams (strength 0.35) or elastic-warp dreams (strength 0.2), each with natural sampling and with the rare class oversampled (repeated 10× so every class has 200 per epoch; `dream.oversample`; `configs/dream_fmnist_rare_*_{continue,recombine,elastic}.yaml`). Oversampled clean continuation is the key control: it shows the rare class as often as the dreams do, with no distortion. Also distorted first, then clean: elastic 0.2 or CutMix for 60 epochs, then 20 clean (`configs/baseline_fmnist_rare_*_{elastic,cutmix}_then_clean.yaml`). Strengths are the balanced-data picks, not retuned. 8 seeds; p is the exact sign-flip test. Final test confusion matrices are now saved in every `summary.json` (`test_confusion`, and `wake_test_confusion` for dream runs).
+- Results: rare-class test accuracy (recall, %, mean over 8 seeds) and overall test accuracy (%). The changes are against oversampled clean continuation, with the number of seeds that improved:
+
+  | arm | ankle boot | vs oversampled | overall | trouser | vs oversampled | overall |
+  |---|---|---|---|---|---|---|
+  | balanced data (200 of the class), wake | 94.2 | | 85.55 | 96.5 | | 85.55 |
+  | wake 60 | 77.8 | −2.6 (0/8) | 84.10 | 90.3 | −0.9 (0/8) | 85.04 |
+  | + 20 clean | 77.7 | −2.7 (0/8) | 84.11 | 90.4 | −0.9 (1/8) | 85.07 |
+  | + 20 clean, oversampled | 80.4 | | 84.43 | 91.2 | | 85.17 |
+  | + 20 recombination dreams | 76.8 | −3.6 (1/8) | 84.42 | 90.6 | −0.6 (3/8) | 85.29 |
+  | + 20 recombination dreams, oversampled | 81.7 | +1.4 (6/8, p 0.35) | 84.69 | 93.2 | **+2.0 (7/8, p 0.047)** | 85.57 |
+  | + 20 elastic dreams | 74.1 ± 11.0 | −6.3 (2/8) | 83.26 | 92.3 | +1.0 (6/8, p 0.11) | 84.98 |
+  | + 20 elastic dreams, oversampled | **86.0** | **+5.6 (7/8, p 0.016)** | 84.54 | **93.4** | **+2.2 (6/8, p 0.031)** | 85.09 |
+  | elastic 60, then 20 clean | 76.4 | −4.0 (0/8) | 85.16 | 91.6 | +0.3 (5/8) | 86.25 |
+  | CutMix 60, then 20 clean | 76.2 | −4.2 (0/8) | 85.29 | 91.1 | −0.2 (3/8) | **86.47** |
+
+- Cutting a class to 20 images costs it 16 points (ankle boot) or 6 points (trouser). The missing ankle boots are mostly called sneakers (4.5% → 17.7% of test boots), trousers mostly dresses.
+- For the first time, a dream phase does something plain training does not: **elastic dreams with the rare class oversampled** raise ankle-boot accuracy by 8.1 points over the wake model (8/8 seeds) and 5.6 over oversampling alone (7/8, p 0.016); trouser by 3.1 and 2.2. Sneaker confusions fall from 17.7% to 10.6%. Rare-class precision drops slightly (98.4% → 97.3% for ankle boot), and overall accuracy rises 0.4 points.
+- The dreams need the oversampling. Without it, elastic dreams hurt ankle boot on average (very unevenly across seeds: ± 11 points) and recombination dreams do nothing for it; the rare class is 1% of the dream batches.
+- The schedule that is best overall does nothing for the rare class. Distorted first, then clean gives the highest overall accuracy (CutMix +1.2 to +1.4 over wake), but leaves ankle boot 1.4–1.6 points below the wake model and trouser about where oversampling puts it. Augmentation through training improves the common classes; a late phase that shows the rare class, varied, is what helps it.
+- Interpolation from relatives is not supported. Ankle boot gains more in points, but it also had more to recover: elastic dreams with oversampling close about half of the gap to balanced data for both classes (8.1 of 16.4 points; 3.1 of 6.2). That looks like better generalization from few samples, not borrowing from sandals and sneakers.
+- Caveats: these dreams distort stored images, so by the agreed definition they are dreams but not data-free; strengths were not retuned for this setting; 2 rare classes and several comparisons, so the trouser p-values (0.03–0.05) are weak. Rare-class accuracy rests on 1,000 test images per class.
+- Next (team decision): check the effect at other counts (5, 50 images) and with retuned strengths; or test data-free dreams in this setting (VAE samples of the rare class), where a generator might finally add more than it costs.
+
 ## 2026-12-10: Alternating distorted and clean phases
 - Question: distorted training followed by clean training is the best schedule so far (CutMix 60 + 20 clean, +1.33 over wake). Real sleep alternates with waking many times. Does alternating distorted and clean phases (several shorter cycles) do better than one switch? New option `train.cycles` in `run_baseline.py`: the 60 distorted and 20 clean epochs are split into equal cycles (for example 4 cycles = 15 distorted + 5 clean, four times), with the same optimizer throughout. Cycles must divide both 60 and 20, so the schedules are 1, 2, 4, 10 and 20 cycles (8 cycles, proposed first, does not divide them). Distortions: CutMix (alpha 1, prob 0.5; `configs/baseline_fmnist_cutmix_alternating.yaml`) and elastic warps at strength 0.2 (rho 0.5; `configs/baseline_fmnist_elastic_alternating.yaml`). 8 seeds, final epoch, compared seed by seed; p is the exact sign-flip test.
 - Results (test accuracy %, mean ± SD over seeds; changes against 1 cycle, with the seeds that improved):

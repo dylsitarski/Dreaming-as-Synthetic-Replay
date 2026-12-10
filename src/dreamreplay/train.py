@@ -52,6 +52,21 @@ def evaluate(model: nn.Module, loader: DataLoader, device: torch.device) -> dict
     return {"loss": loss_sum / n, "acc": hit.mean().item(), "ece": expected_calibration_error(conf, hit)}
 
 
+@torch.no_grad()
+def confusion_matrix(
+    model: nn.Module, loader: DataLoader, device: torch.device, num_classes: int
+) -> list[list[int]]:
+    """Counts[true class][predicted class] on clean data, as nested lists (JSON-ready)."""
+    model.eval()
+    counts = torch.zeros(num_classes, num_classes, dtype=torch.long)
+    for x, y in loader:
+        pred = model(x.to(device)).argmax(1).cpu()
+        counts += torch.bincount(y * num_classes + pred, minlength=num_classes**2).view(
+            num_classes, num_classes
+        )
+    return counts.tolist()
+
+
 def expected_calibration_error(conf: torch.Tensor, hit: torch.Tensor, bins: int = ECE_BINS) -> float:
     """Average |accuracy - confidence| over equal-width confidence bins, weighted by bin size."""
     idx = (conf * bins).long().clamp(max=bins - 1)

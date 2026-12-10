@@ -23,7 +23,7 @@ import yaml
 from dreamreplay.augment import build_batch_fn
 from dreamreplay.data import black_level, load_splits, make_loader
 from dreamreplay.models import build_model
-from dreamreplay.train import build_optimizer, fit
+from dreamreplay.train import build_optimizer, confusion_matrix, fit
 from dreamreplay.utils import expand_sweep, get_device, load_config, set_seed
 
 
@@ -88,6 +88,7 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
         "final": {k: final[k] for k in ("epoch", "train_acc", "val_acc", "test_acc", "gap")},
         "best_val_epoch": best_val["epoch"],
         "test_acc_at_best_val": best_val["test_acc"],
+        "test_confusion": confusion_matrix(model, eval_loaders["test"], device, splits.num_classes),
     }
     if clean_epochs > 0:
         # The model before the last clean block (with one cycle: after all augmented epochs).

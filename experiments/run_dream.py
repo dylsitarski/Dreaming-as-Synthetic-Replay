@@ -25,7 +25,7 @@ import pandas as pd
 import torch
 import yaml
 
-from dreamreplay.data import load_splits, make_loader, normalizer
+from dreamreplay.data import load_splits, make_loader, normalizer, oversample
 from dreamreplay.data_free import (
     data_free_batch_fn,
     placeholder_loader,
@@ -34,7 +34,7 @@ from dreamreplay.data_free import (
 )
 from dreamreplay.dream import dream_batch_fn
 from dreamreplay.models import build_model
-from dreamreplay.train import build_optimizer, evaluate, fit
+from dreamreplay.train import build_optimizer, confusion_matrix, evaluate, fit
 from dreamreplay.utils import expand_sweep, get_device, load_config, set_seed
 from dreamreplay.vae import ConditionalVAE
 
@@ -59,7 +59,10 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
     ckpt = torch.load(wake_dir / "wake.pt", map_location=device)
 
     splits = load_splits(seed=seed, **wake_cfg["data"])
-    train_loader = make_loader(splits.train, tcfg["batch_size"], shuffle=True, seed=seed)
+    # `dream.oversample: true` repeats rare-class images in the dream phase until every class has
+    # as many as the largest (the control for dreams on data with a rare class).
+    dream_train = oversample(splits.train) if dcfg.get("oversample", False) else splits.train
+    train_loader = make_loader(dream_train, tcfg["batch_size"], shuffle=True, seed=seed)
     eval_loaders = {
         "train": make_loader(splits.train, tcfg["eval_batch_size"], shuffle=False),
         "val": make_loader(splits.val, tcfg["eval_batch_size"], shuffle=False),
@@ -117,6 +120,7 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
 
     # Wake histories predate the ECE column, so measure the wake model's test calibration here.
     wake_test_ece = evaluate(model, eval_loaders["test"], device)["ece"]
+    wake_confusion = confusion_matrix(model, eval_loaders["test"], device, splits.num_classes)
     history = pd.read_csv(wake_dir / "history.csv").to_dict("records")
     wake_final = history[-1]
     history = fit(
@@ -151,6 +155,8 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
         "wake_test_ece": wake_test_ece,
         "best_val_epoch": best_val["epoch"],
         "test_acc_at_best_val": best_val["test_acc"],
+        "test_confusion": confusion_matrix(model, eval_loaders["test"], device, splits.num_classes),
+        "wake_test_confusion": wake_confusion,
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
     return summary

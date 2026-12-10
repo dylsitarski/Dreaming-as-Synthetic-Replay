@@ -161,6 +161,22 @@ python experiments/run_baseline.py --config configs/baseline_fmnist_cutmix_alter
 python experiments/run_baseline.py --config configs/baseline_fmnist_elastic_alternating.yaml --seeds 0 1 2 3 4 5 6 7
 ```
 
+`data.class_counts: {9: 20}` keeps only 20 training images of class 9 (the rest of the split is
+unchanged), and `dream.oversample: true` repeats rare-class images in the dream phase until every
+class is as large as the largest. To run the single-class scarcity arms (shown for ankle boot;
+replace `boot` with `trouser` for the other rare class):
+
+```bash
+python experiments/run_baseline.py --config configs/baseline_fmnist_rare_boot.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_dream.py --config configs/dream_fmnist_rare_boot_continue.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_dream.py --config configs/dream_fmnist_rare_boot_recombine.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_dream.py --config configs/dream_fmnist_rare_boot_elastic.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_baseline.py --config configs/baseline_fmnist_rare_boot_elastic_then_clean.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_baseline.py --config configs/baseline_fmnist_rare_boot_cutmix_then_clean.yaml --seeds 0 1 2 3 4 5 6 7
+```
+
+Each `summary.json` records the final test confusion matrix (`test_confusion[true][predicted]`).
+
 Data-free dreams use no training data in the dream phase: each batch is made from the model
 alone, by inverting it from random pixels toward random classes (`source: invert`) or as plain
 random pixels (`source: noise`, the control). The model then trains toward the dreamed class

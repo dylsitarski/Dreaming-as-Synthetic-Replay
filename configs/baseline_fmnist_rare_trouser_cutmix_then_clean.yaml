@@ -1,0 +1,33 @@
+# Single-class scarcity: Fashion-MNIST with only 20 trouser images (class 1) and 200 of every
+# other class; no close relative. Same seeds, other training images and val/test sets as baseline_fmnist.
+# Distorted first, then clean: 60 epochs with CutMix (alpha 1, half the batches), then 20 clean epochs with the
+# same optimizer (the best schedule on balanced data).
+name: baseline_fmnist_rare_trouser_cutmix_then_clean
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # 200 per class before the rare class is cut
+  val_size: 5000
+  root: data
+  class_counts: {1: 20}   # trouser: 20 training images (no close relative)
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 60
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+  clean_epochs: 20
+  augment: {name: cutmix, alpha: 1.0, prob: 0.5}
+
+device: auto

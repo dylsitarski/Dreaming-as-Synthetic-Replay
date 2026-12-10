@@ -1,0 +1,30 @@
+# Single-class scarcity: Fashion-MNIST with only 20 ankle boot images (class 9) and 200 of every
+# other class; close relatives: sandal (5) and sneaker (7). Same seeds, other training images and val/test sets as baseline_fmnist.
+# Wake phase: 60 plain epochs; the dream configs start from these checkpoints.
+name: baseline_fmnist_rare_boot
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # 200 per class before the rare class is cut
+  val_size: 5000
+  root: data
+  class_counts: {9: 20}   # ankle boot: 20 training images (close relatives: sandal (5) and sneaker (7))
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 60
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto

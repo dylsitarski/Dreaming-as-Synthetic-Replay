@@ -1,0 +1,26 @@
+# Single-class scarcity: Fashion-MNIST with only 20 trouser images (class 1) and 200 of every
+# other class; no close relative. Same seeds, other training images and val/test sets as baseline_fmnist.
+# 20 epochs of clean continuation (strength 0: no dreaming) after the
+# wake phase, fresh Adam, rho 0.5. The sweep runs it with natural sampling and with the rare class
+# oversampled to 200 per epoch (`oversample`), the control that shows the rare class more often.
+name: dream_fmnist_rare_trouser_continue
+wake_run: results/baseline_fmnist_rare_trouser
+
+dream:
+  strategy: patch_recombine
+  strength: 0.0
+  rho: 0.5
+  labels: original
+  optimizer: fresh
+  epochs: 20
+  oversample: false     # set by the sweep
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.oversample: [false, true]

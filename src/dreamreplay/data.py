@@ -84,12 +84,22 @@ def _balanced_indices(y: torch.Tensor, per_class: int, gen: torch.Generator) -> 
 
 
 def load_splits(
-    name: str, train_size: int, val_size: int = 5000, root: str = "data", seed: int = 0
+    name: str,
+    train_size: int,
+    val_size: int = 5000,
+    root: str = "data",
+    seed: int = 0,
+    class_counts: dict[int, int] | None = None,
 ) -> Splits:
     """Load a dataset and return a small class-balanced train set, a val set, and the full test set.
 
     The val set is drawn from training images that are *not* in the train subset, so that
     hyperparameters such as dream distortion strength can be tuned without touching test data.
+
+    `class_counts` makes some classes rare, e.g. {9: 20} keeps only 20 training images of class 9.
+    The kept images are a random subset of that class's balanced draw, and the dropped ones are
+    not moved to the val set, so every other training image and the val and test sets are the
+    same as in the balanced split with the same seed.
     """
     if name not in _DATASETS:
         raise ValueError(f"Unknown dataset {name!r}; choose from {list(_DATASETS)}")
@@ -107,6 +117,17 @@ def load_splits(
     pool = remaining.nonzero(as_tuple=True)[0]
     val_idx = pool[torch.randperm(len(pool), generator=gen)[:val_size]]
 
+    if class_counts:
+        # _balanced_indices draws each class in random order, so the first `count` indices of a
+        # class are a random subset of its balanced draw.
+        keep = torch.ones(len(train_idx), dtype=torch.bool)
+        for c, count in class_counts.items():
+            pos = (y_tr[train_idx] == int(c)).nonzero(as_tuple=True)[0]
+            if count > len(pos):
+                raise ValueError(f"class_counts asks for {count} of class {c}, the split has {len(pos)}")
+            keep[pos[count:]] = False
+        train_idx = train_idx[keep]
+
     return Splits(
         train=TensorDataset(x_tr[train_idx], y_tr[train_idx]),
         val=TensorDataset(x_tr[val_idx], y_tr[val_idx]),
@@ -115,6 +136,25 @@ def load_splits(
         num_classes=num_classes,
         image_size=x_tr.shape[-1],
     )
+
+
+def oversample(ds: TensorDataset) -> TensorDataset:
+    """Repeat the images of rarer classes until every class has as many as the largest one.
+
+    A class with n images, short of the largest count m, gets its images repeated in order and
+    cut at m, so each image appears m // n or m // n + 1 times.
+    """
+    x, y = ds.tensors
+    counts = torch.bincount(y)
+    m = int(counts.max())
+    idx = []
+    for c, n in enumerate(counts.tolist()):
+        if n == 0:
+            continue
+        cls = (y == c).nonzero(as_tuple=True)[0]
+        idx.append(cls.repeat((m + n - 1) // n)[:m])
+    idx = torch.cat(idx)
+    return TensorDataset(x[idx], y[idx])
 
 
 def make_loader(ds: TensorDataset, batch_size: int, shuffle: bool, seed: int = 0) -> DataLoader:
