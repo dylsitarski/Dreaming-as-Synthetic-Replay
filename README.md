@@ -153,6 +153,14 @@ dream strategy as a training augmentation, and `train.clean_epochs` adds clean e
 augmented ones (with the same optimizer). `summary.json` then also records the model before the
 clean epochs under `before_clean`.
 
+`train.cycles` splits the augmented and clean epochs into that many alternating cycles (both
+counts must be divisible by it). To compare 1–20 cycles of distorted and clean training:
+
+```bash
+python experiments/run_baseline.py --config configs/baseline_fmnist_cutmix_alternating.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_baseline.py --config configs/baseline_fmnist_elastic_alternating.yaml --seeds 0 1 2 3 4 5 6 7
+```
+
 Data-free dreams use no training data in the dream phase: each batch is made from the model
 alone, by inverting it from random pixels toward random classes (`source: invert`) or as plain
 random pixels (`source: noise`, the control). The model then trains toward the dreamed class

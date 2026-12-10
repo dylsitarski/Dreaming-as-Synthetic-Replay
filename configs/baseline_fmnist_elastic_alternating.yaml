@@ -1,0 +1,35 @@
+# Alternating phases with elastic warps (strength 0.2, the validation pick of
+# baseline_fmnist_elastic_then_clean.yaml): 80 epochs, 60 warped and 20 clean, in n cycles.
+# One cycle is baseline_fmnist_elastic_then_clean.yaml at strength 0.2, so it is not repeated.
+name: baseline_fmnist_elastic_alternating
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # balanced: 200 per class
+  val_size: 5000        # drawn from training images that are not in the train subset
+  root: data
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 60            # augmented epochs in total
+  clean_epochs: 20      # clean epochs in total
+  cycles: 4             # alternations; set by the sweep (must divide 60 and 20)
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+  augment: {name: dream, strategy: elastic, strength: 0.2, rho: 0.5}
+
+device: auto
+
+sweep:
+  train.cycles: [2, 4, 10, 20]

@@ -3,6 +3,10 @@
 Usage:
     python experiments/run_baseline.py --config configs/baseline_fmnist.yaml --seeds 0 1 2
 
+With `train.clean_epochs`, clean epochs follow the augmented ones ("distorted first, then clean").
+With `train.cycles: n` as well, the two alternate in n equal cycles: epochs/n augmented epochs,
+then clean_epochs/n clean epochs, n times, always with the same optimizer and ending on clean.
+
 Outputs go to results/<name>/seed<k>/: history.csv, summary.json, config.yaml, and wake.pt
 (checkpoints are git-ignored). If the config has a `sweep` block, each swept value is trained in
 turn and saved under results/<name>/<key>=<value>/seed<k>/.
@@ -43,33 +47,31 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
         tcfg.get("augment"), black_level(cfg["data"]["name"]), splits.num_classes, seed
     )
 
-    history = fit(
-        model,
-        train_loader,
-        eval_loaders,
-        opt,
-        tcfg["epochs"],
-        device,
-        phase="wake",
-        log_every=tcfg.get("log_every", 1),
-        batch_fn=batch_fn,
-        label_smoothing=tcfg.get("label_smoothing", 0.0),
-    )
     # Optional clean phase after augmented training ("distorted first, then clean"): the same
-    # optimizer continues for `clean_epochs` more epochs on clean batches. Logged as phase "clean".
-    if tcfg.get("clean_epochs", 0) > 0:
-        history = fit(
-            model,
-            train_loader,
-            eval_loaders,
-            opt,
-            tcfg["clean_epochs"],
-            device,
-            phase="clean",
-            history=history,
-            log_every=tcfg.get("log_every", 1),
-            label_smoothing=tcfg.get("label_smoothing", 0.0),
+    # optimizer continues for `clean_epochs` more epochs on clean batches, logged as phase "clean".
+    # With `cycles: n`, augmented and clean blocks alternate n times (see the module docstring).
+    clean_epochs, cycles = tcfg.get("clean_epochs", 0), tcfg.get("cycles", 1)
+    if tcfg["epochs"] % cycles or clean_epochs % cycles:
+        raise ValueError(
+            f"train.cycles ({cycles}) must divide epochs ({tcfg['epochs']}) and clean_epochs "
+            f"({clean_epochs})"
         )
+    if cycles > 1 and clean_epochs == 0:
+        raise ValueError("train.cycles needs train.clean_epochs")
+    common = dict(
+        log_every=tcfg.get("log_every", 1), label_smoothing=tcfg.get("label_smoothing", 0.0)
+    )
+    history = []
+    for _ in range(cycles):
+        history = fit(
+            model, train_loader, eval_loaders, opt, tcfg["epochs"] // cycles, device,
+            phase="wake", history=history, batch_fn=batch_fn, **common,
+        )
+        if clean_epochs > 0:
+            history = fit(
+                model, train_loader, eval_loaders, opt, clean_epochs // cycles, device,
+                phase="clean", history=history, **common,
+            )
 
     out = out_root / cfg["name"] / cfg.get("run", "") / f"seed{seed}"
     out.mkdir(parents=True, exist_ok=True)
@@ -87,8 +89,10 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
         "best_val_epoch": best_val["epoch"],
         "test_acc_at_best_val": best_val["test_acc"],
     }
-    if tcfg.get("clean_epochs", 0) > 0:
-        before = next(r for r in history if r["epoch"] == tcfg["epochs"])
+    if clean_epochs > 0:
+        # The model before the last clean block (with one cycle: after all augmented epochs).
+        last_augmented = tcfg["epochs"] + clean_epochs - clean_epochs // cycles
+        before = next(r for r in history if r["epoch"] == last_augmented)
         summary["before_clean"] = {
             k: before[k] for k in ("epoch", "train_acc", "val_acc", "test_acc", "gap")
         }

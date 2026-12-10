@@ -1,0 +1,28 @@
+name: baseline_fmnist_cutmix_alternating
+data:
+  name: fashion_mnist
+  train_size: 2000
+  val_size: 5000
+  root: data
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+train:
+  epochs: 60
+  clean_epochs: 20
+  cycles: 10
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+  augment:
+    name: cutmix
+    alpha: 1.0
+    prob: 0.5
+device: auto
+run: cycles=10

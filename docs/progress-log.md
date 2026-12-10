@@ -2,6 +2,22 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-10: Alternating distorted and clean phases
+- Question: distorted training followed by clean training is the best schedule so far (CutMix 60 + 20 clean, +1.33 over wake). Real sleep alternates with waking many times. Does alternating distorted and clean phases (several shorter cycles) do better than one switch? New option `train.cycles` in `run_baseline.py`: the 60 distorted and 20 clean epochs are split into equal cycles (for example 4 cycles = 15 distorted + 5 clean, four times), with the same optimizer throughout. Cycles must divide both 60 and 20, so the schedules are 1, 2, 4, 10 and 20 cycles (8 cycles, proposed first, does not divide them). Distortions: CutMix (alpha 1, prob 0.5; `configs/baseline_fmnist_cutmix_alternating.yaml`) and elastic warps at strength 0.2 (rho 0.5; `configs/baseline_fmnist_elastic_alternating.yaml`). 8 seeds, final epoch, compared seed by seed; p is the exact sign-flip test.
+- Results (test accuracy %, mean ± SD over seeds; changes against 1 cycle, with the seeds that improved):
+
+  | schedule | CutMix test | vs 1 cycle | CutMix ECE % | elastic test | vs 1 cycle | elastic ECE % |
+  |---|---|---|---|---|---|---|
+  | 1 cycle (60 + 20) | **86.96 ± 0.33** | | 8.3 | **86.51 ± 0.34** | | – |
+  | 2 cycles (30 + 10) | 86.91 ± 0.34 | −0.05 (4/8, p 0.40) | 8.1 | 86.43 ± 0.39 | −0.08 (2/8, p 0.23) | 9.9 |
+  | 4 cycles (15 + 5) | 86.92 ± 0.21 | −0.04 (4/8, p 0.62) | 7.7 | 86.49 ± 0.40 | −0.01 (2/8, p 0.89) | 9.6 |
+  | 10 cycles (6 + 2) | 86.78 ± 0.35 | −0.19 (2/8, p 0.14) | 7.0 | 86.13 ± 0.40 | −0.37 (2/8, p 0.047) | 9.5 |
+  | 20 cycles (3 + 1) | 86.54 ± 0.37 | −0.43 (0/8, p 0.008) | 6.5 | 85.97 ± 0.36 | −0.54 (2/8, p 0.031) | 9.2 |
+
+  Against the plain wake model (85.55%), every schedule still helps on 8/8 seeds (7/8 for elastic at 20 cycles). Against CutMix for 80 epochs with no clean phase (86.08%), all CutMix schedules win (6–8/8 seeds); elastic at 10–20 cycles no longer does.
+- Alternating does not help. Up to 4 cycles it makes no difference; with more, shorter cycles accuracy falls, and at 20 cycles significantly for both distortions. The one steady trend is calibration and test loss: more cycles lower both (CutMix ECE 8.3% → 6.5%, test loss 0.56 → 0.47), but for accuracy a single long clean phase at the end is best. What seems to matter is ending on enough clean training, not repeating the switch.
+- Reproducibility note: results depend on the number of CPU threads. These runs used `OMP_NUM_THREADS=3`, which reproduced the earlier elastic 60 + 20 run exactly (86.61% on seed 0, 86.04% before the clean epochs); the default thread count gave 86.47%. The 1-cycle CutMix row is a new run with the same optimizer throughout, so it differs from the earlier fresh-Adam CutMix 60 + 20 (86.89%). The 1-cycle elastic row is the earlier run (`baseline_fmnist_elastic_then_clean`, strength 0.2), recorded before ECE was logged.
+
 ## 2026-12-10: Results write-up
 - The dream-phase results so far are written up in a Claude Doc: [Dreaming as synthetic replay: results](https://claude.ai/artifact/NyNu3c7iBJinknMfM9DcVS). It covers the setup, dreams built from training images, the order comparison (distorted, then clean training), the data-free dreams, what they mean for the Overfitted Brain Hypothesis, and limitations. Its three citations (Hoel 2021, Crick and Mitchison 1983, Golatkar et al. 2019) were checked against the sources.
 

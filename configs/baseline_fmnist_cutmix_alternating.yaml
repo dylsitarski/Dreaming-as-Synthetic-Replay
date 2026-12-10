@@ -1,0 +1,35 @@
+# Alternating phases with CutMix: 80 epochs, 60 with CutMix (alpha 1.0, half the batches) and
+# 20 clean, split into n cycles of 60/n CutMix epochs, then 20/n clean epochs, ending on clean.
+# One cycle is CutMix for 60 epochs, then 20 clean epochs (the single switch).
+name: baseline_fmnist_cutmix_alternating
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # balanced: 200 per class
+  val_size: 5000        # drawn from training images that are not in the train subset
+  root: data
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 60            # augmented epochs in total
+  clean_epochs: 20      # clean epochs in total
+  cycles: 4             # alternations; set by the sweep (must divide 60 and 20)
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+  augment: {name: cutmix, alpha: 1.0, prob: 0.5}
+
+device: auto
+
+sweep:
+  train.cycles: [1, 2, 4, 10, 20]
