@@ -1,0 +1,23 @@
+# Data-free dreams trained toward the class they were inverted toward (reinforce, as in
+# generative replay). Inversion already makes these dreams near-certain, so the loss is near zero.
+name: dream_fmnist_invert_reinforce
+wake_run: results/baseline_fmnist
+
+dream:
+  source: invert            # data-free: dreams made from the model alone (invert or noise)
+  labels: class
+  anchor: 100.0         # weight anchor to the wake model; set by the sweep
+  lr: 0.0001            # 10x below the wake phase; 0.001 collapses unlearning within an epoch
+  optimizer: fresh
+  epochs: 20
+  invert: {steps: 50, lr: 0.05, tv: 0.1}
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.anchor: [0.0, 10.0]

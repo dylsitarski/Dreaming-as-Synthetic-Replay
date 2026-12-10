@@ -81,4 +81,99 @@ A config with a `sweep` block trains one run per value and saves each under
 best mean validation accuracy. Report that value's test accuracy, so test data never picks the
 setting.
 
+## Running the dream phase
+
+The dream phase continues training from the wake-phase checkpoints, so run the wake baseline
+first. Then run a dream strategy over a sweep of distortion strengths:
+
+```bash
+python experiments/run_dream.py --config configs/dream_fmnist_noise_fresh_opt.yaml --seeds 0 1 2
+python experiments/plot_sweep.py results/dream_fmnist_noise_fresh_opt
+python experiments/summarize.py results/baseline_fmnist results/dream_fmnist_noise_fresh_opt
+```
+
+Each run loads the model from `results/baseline_fmnist/seed<k>/wake.pt` and continues for 20
+dream epochs (80 in total). The optimizer starts fresh with the wake phase's settings, because
+the restored Adam state causes a sharp accuracy drop. Set `dream.optimizer: restore` to continue
+with the wake phase's optimizer state instead (as `configs/dream_fmnist_noise.yaml` does). In each batch, a fraction `rho` of the images stays clean and
+the rest are dreamed: distorted with strength 0 (unchanged) to 1 (no class information left).
+Dreamed images keep their original labels, or get the frozen wake model's soft predictions with
+`labels: teacher`. Strength 0 is the clean-continuation control: 20 more epochs on clean data.
+Strategies live in `src/dreamreplay/dream.py`; add one by writing a function
+`(x, y, strength, gen, num_classes) -> (x, target)` and registering it in `STRATEGIES`.
+
+Recombination dreams build each dreamed image from patches of other training images: the image
+is cut into a 4 x 4 grid, and each patch is replaced, with probability `strength`, by the same
+patch of a randomly chosen other image. `patch_recombine` labels the result by content (each
+class weighted by the share of the area it supplied, as in CutMix), and
+`patch_recombine_keep_label` keeps the original label, as noise dreams do:
+
+```bash
+python experiments/run_dream.py --config configs/dream_fmnist_recombine.yaml --seeds 0 1 2
+python experiments/run_dream.py --config configs/dream_fmnist_recombine_keep_label.yaml --seeds 0 1 2
+```
+
+The committed `patch_recombine` results have 8 seeds. To reproduce seeds 3 to 7, first train
+their wake models with `run_baseline.py --config configs/baseline_fmnist.yaml --seeds 3 4 5 6 7`,
+then pass the same seeds to `run_dream.py`.
+
+`cutmix_box` is the late-CutMix control: one square box from one other image, covering a fraction
+`strength` of the image, labels mixed by area. `dream_fmnist_recombine_rerun.yaml` repeats the
+recombination sweep from the same wake checkpoints, so the two compare seed by seed:
+
+```bash
+python experiments/run_dream.py --config configs/dream_fmnist_cutmix_box.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_dream.py --config configs/dream_fmnist_recombine_rerun.yaml --seeds 0 1 2 3 4 5 6 7
+```
+
+To compare with CutMix at the same 80-epoch budget, train CutMix for 60 and 80 epochs, then run
+dreams (or, with strength 0, clean epochs) on the 60-epoch CutMix models:
+
+```bash
+python experiments/run_baseline.py --config configs/baseline_fmnist_cutmix_wake.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_baseline.py --config configs/baseline_fmnist_cutmix_80.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_dream.py --config configs/dream_fmnist_cutmix_wake_recombine.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_dream.py --config configs/dream_fmnist_cutmix_wake_clean_restore.yaml --seeds 0 1 2 3 4 5 6 7
+```
+
+Transformation dreams blur (`gaussian_blur`) or elastically warp (`elastic`) each dreamed image.
+Their strength 1 is calibrated so the wake models score about 28% on transformed test images
+(blur sigma 8 px; elastic displacement with 8 px RMS, smoothed with sigma 3 px). To run them in
+both orders, dreams after the wake phase, or transformed training first and clean epochs after:
+
+```bash
+python experiments/run_dream.py --config configs/dream_fmnist_blur.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_dream.py --config configs/dream_fmnist_elastic.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_baseline.py --config configs/baseline_fmnist_blur_then_clean.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_baseline.py --config configs/baseline_fmnist_elastic_then_clean.yaml --seeds 0 1 2 3 4 5 6 7
+```
+
+In a baseline config, `augment: {name: dream, strategy: ..., strength: ..., rho: ...}` uses any
+dream strategy as a training augmentation, and `train.clean_epochs` adds clean epochs after the
+augmented ones (with the same optimizer). `summary.json` then also records the model before the
+clean epochs under `before_clean`.
+
+Data-free dreams use no training data in the dream phase: each batch is made from the model
+alone, by inverting it from random pixels toward random classes (`source: invert`) or as plain
+random pixels (`source: noise`, the control). The model then trains toward the dreamed class
+(`labels: class`) or toward uniform targets (`labels: uniform`, unlearning), with an optional
+weight anchor to the wake model:
+
+```bash
+python experiments/run_dream.py --config configs/dream_fmnist_invert_unlearn.yaml --seeds 0 1 2
+python experiments/run_dream.py --config configs/dream_fmnist_invert_smooth_unlearn.yaml --seeds 0 1 2
+python experiments/run_dream.py --config configs/dream_fmnist_noise_unlearn.yaml --seeds 0 1 2
+python experiments/run_dream.py --config configs/dream_fmnist_invert_reinforce.yaml --seeds 0 1 2
+python experiments/show_inverted_dreams.py results/baseline_fmnist/seed0 docs/figures/inverted_dreams.png
+```
+
+VAE dreams come from a conditional VAE trained on each seed's training images in the wake phase;
+the dream phase only sees its samples (`source: vae`, latent `temperature` as the strength):
+
+```bash
+python experiments/train_vae.py --config configs/vae_fmnist.yaml --seeds 0 1 2
+python experiments/run_dream.py --config configs/dream_fmnist_vae_class.yaml --seeds 0 1 2
+python experiments/run_dream.py --config configs/dream_fmnist_vae_teacher.yaml --seeds 0 1 2
+```
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow.

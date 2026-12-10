@@ -1,0 +1,24 @@
+# Control for the clean-continuation result after a CutMix wake phase: 20 more clean epochs
+# (strength 0), but continuing with the wake phase's restored Adam state instead of a fresh one,
+# so the fresh optimizer can be ruled out as the cause. Starts from
+# results/baseline_fmnist_cutmix_wake, like dream_fmnist_cutmix_wake_recombine.yaml.
+name: dream_fmnist_cutmix_wake_clean_restore
+wake_run: results/baseline_fmnist_cutmix_wake
+
+dream:
+  strategy: patch_recombine
+  strength: 0.5         # set by the sweep: expected fraction of patches replaced
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original      # the strategy's own labels
+  optimizer: restore
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.0]

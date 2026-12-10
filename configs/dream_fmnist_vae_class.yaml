@@ -1,0 +1,24 @@
+# Data-free dreams from a VAE trained in the wake phase, labelled with the class the VAE was
+# asked to draw (generative replay). Learning rate 10x below wake (1e-3 was worse in a pilot).
+name: dream_fmnist_vae_class
+wake_run: results/baseline_fmnist
+vae_run: results/vae_fmnist   # conditional VAEs from configs/vae_fmnist.yaml (train_vae.py)
+
+dream:
+  source: vae           # data-free: dreams are VAE samples; no training image is loaded
+  labels: class
+  temperature: 1.0      # latent scale of VAE samples; set by the sweep
+  anchor: 0.0
+  lr: 0.0001
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.temperature: [0.5, 1.0, 2.0]

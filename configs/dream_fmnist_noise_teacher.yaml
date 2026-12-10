@@ -1,0 +1,24 @@
+# Gaussian-noise dreams labeled by the wake model: each dreamed image gets the frozen wake
+# model's softmax prediction on that dreamed image, instead of its original label. Otherwise the
+# same as dream_fmnist_noise_fresh_opt.yaml (fresh optimizer, rho 0.5, 20 dream epochs).
+# Strength 0 is self-distillation on clean images, so it is the control for teacher labels.
+name: dream_fmnist_noise_teacher
+wake_run: results/baseline_fmnist
+
+dream:
+  strategy: gaussian_noise
+  strength: 0.5         # set by the sweep
+  rho: 0.5              # fraction of each batch kept clean
+  labels: teacher       # soft predictions of the frozen wake model on the dreamed images
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.0, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0]

@@ -1,0 +1,18 @@
+# Dream generator for data-free dreams: a conditional VAE trained on each seed's 2,000 training
+# images (the same split as results/baseline_fmnist). Used by configs/dream_fmnist_vae_*.yaml.
+name: vae_fmnist
+wake_run: results/baseline_fmnist
+
+vae:
+  latent: 16
+  width: 32
+  hidden: 256
+
+train:
+  epochs: 75            # validation loss is lowest near epoch 75 (seed 0), then rises
+  batch_size: 64
+  lr: 0.001
+  beta: 1.0
+  log_every: 25
+
+device: auto
