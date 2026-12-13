@@ -21,7 +21,7 @@ import torch
 import yaml
 
 from dreamreplay.augment import build_batch_fn
-from dreamreplay.data import black_level, load_splits, make_loader
+from dreamreplay.data import black_level, load_splits, make_loader, oversample
 from dreamreplay.models import build_model
 from dreamreplay.train import build_optimizer, confusion_matrix, fit
 from dreamreplay.utils import expand_sweep, get_device, load_config, set_seed
@@ -33,7 +33,10 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
     tcfg = cfg["train"]
 
     splits = load_splits(seed=seed, **cfg["data"])
-    train_loader = make_loader(splits.train, tcfg["batch_size"], shuffle=True, seed=seed)
+    # `train.oversample: true` repeats rare-class images in every epoch (augmented and clean) until
+    # every class has as many as the largest; evaluation still uses the split as it is.
+    train_ds = oversample(splits.train) if tcfg.get("oversample", False) else splits.train
+    train_loader = make_loader(train_ds, tcfg["batch_size"], shuffle=True, seed=seed)
     eval_loaders = {
         "train": make_loader(splits.train, tcfg["eval_batch_size"], shuffle=False),
         "val": make_loader(splits.val, tcfg["eval_batch_size"], shuffle=False),

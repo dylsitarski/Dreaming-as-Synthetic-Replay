@@ -2,6 +2,22 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-13: Single-class scarcity, timing control (oversampling during training)
+- Question: in the entry below, late elastic dreams with the rare class oversampled beat every other arm on the rare class, but the distorted-then-clean arms never oversampled it. Is the gain from doing it late (a dream phase), or just from showing the rare class often and distorted? New option `train.oversample` in `run_baseline.py` (oversampling in every epoch, augmented and clean). Two controls per rare class, 8 seeds, same splits: elastic 0.2 on half of each batch for 60 epochs, then 20 clean epochs, oversampled throughout (`configs/baseline_fmnist_rare_{boot,trouser}_elastic_then_clean_oversampled.yaml`); and 80 plain epochs, oversampled throughout (`configs/baseline_fmnist_rare_{boot,trouser}_oversampled.yaml`).
+- Results: rare-class test accuracy (%) and overall test accuracy (%); the changes are against the late elastic dreams with oversampling (seeds that improved, exact sign-flip p):
+
+  | arm | ankle boot | vs late dreams | overall | trouser | vs late dreams | overall |
+  |---|---|---|---|---|---|---|
+  | wake 60 (no oversampling) | 77.8 | −8.1 (0/8, p 0.008) | 84.10 | 90.3 | −3.1 (0/8, p 0.008) | 85.04 |
+  | plain 80, oversampled | 79.9 | −6.1 (1/8, p 0.016) | 84.42 | 91.8 | −1.6 (1/8, p 0.06) | 85.17 |
+  | elastic 60 + clean 20, oversampled | 77.7 | **−8.3 (0/8, p 0.008)** | **85.22** | 92.8 | −0.6 (3/8, p 0.42) | **86.18** |
+  | wake 60, then 20 elastic dreams, oversampled | **86.0** | | 84.54 | **93.4** | | 85.09 |
+
+- For **ankle boot, timing matters**: the same distortion and the same oversampling, spread through training and followed by clean epochs, leave ankle boot where the plain wake model is (77.7%), 8.3 points below the late dreams on all 8 seeds. Oversampling through training without distortion helps a little (+2.0 over wake), about as much as oversampled clean epochs at the end. For **trouser, it does not**: the during-training control comes within 0.6 points of the late dreams (not significant).
+- The during-training control still gives the best overall accuracy for both classes (+1.1 over wake): it helps the common classes, the late dreams help the rare one.
+- So the first result here that favours a dream phase over augmentation holds for the rare class with close relatives, not for the one without. That fits the "interpolating from related classes" reading better than the entry below concluded, but is one comparison per class and is not yet explained.
+- A confound remains: the late-dream arm ends on distorted training, while the control ends on 20 clean epochs, which may undo the rare-class gain (the clean phase is where the model re-memorizes the 20 boots). Separating "late" from "ends distorted" needs, for example, the control without its clean phase (elastic + oversampling for 80 epochs) or the dream arm followed by clean epochs.
+
 ## 2026-12-10: Single-class scarcity (20 ankle boots or 20 trousers)
 - Question (design from the 12-08 discussion): do dreams help more when one class has little data? Each seed's balanced split is cut to 20 images of one class, with 200 of every other class (`data.class_counts`; the other 1,800 training images and the val and test sets are the same as `baseline_fmnist`). Two rare classes: **ankle boot**, which has close relatives (sandal, sneaker), and **trouser**, which has none. If dreams help by interpolating from related classes, they should help ankle boot more.
 - Arms, all at 80 epochs: 60 plain wake epochs (`configs/baseline_fmnist_rare_{boot,trouser}.yaml`), then 20 epochs of clean continuation, patch-recombination dreams (strength 0.35) or elastic-warp dreams (strength 0.2), each with natural sampling and with the rare class oversampled (repeated 10× so every class has 200 per epoch; `dream.oversample`; `configs/dream_fmnist_rare_*_{continue,recombine,elastic}.yaml`). Oversampled clean continuation is the key control: it shows the rare class as often as the dreams do, with no distortion. Also distorted first, then clean: elastic 0.2 or CutMix for 60 epochs, then 20 clean (`configs/baseline_fmnist_rare_*_{elastic,cutmix}_then_clean.yaml`). Strengths are the balanced-data picks, not retuned. 8 seeds; p is the exact sign-flip test. Final test confusion matrices are now saved in every `summary.json` (`test_confusion`, and `wake_test_confusion` for dream runs).

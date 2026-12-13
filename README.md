@@ -163,7 +163,8 @@ python experiments/run_baseline.py --config configs/baseline_fmnist_elastic_alte
 
 `data.class_counts: {9: 20}` keeps only 20 training images of class 9 (the rest of the split is
 unchanged), and `dream.oversample: true` repeats rare-class images in the dream phase until every
-class is as large as the largest. To run the single-class scarcity arms (shown for ankle boot;
+class is as large as the largest. `train.oversample: true` does the same in every epoch of a
+`run_baseline.py` run. To run the single-class scarcity arms (shown for ankle boot;
 replace `boot` with `trouser` for the other rare class):
 
 ```bash
@@ -173,6 +174,8 @@ python experiments/run_dream.py --config configs/dream_fmnist_rare_boot_recombin
 python experiments/run_dream.py --config configs/dream_fmnist_rare_boot_elastic.yaml --seeds 0 1 2 3 4 5 6 7
 python experiments/run_baseline.py --config configs/baseline_fmnist_rare_boot_elastic_then_clean.yaml --seeds 0 1 2 3 4 5 6 7
 python experiments/run_baseline.py --config configs/baseline_fmnist_rare_boot_cutmix_then_clean.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_baseline.py --config configs/baseline_fmnist_rare_boot_elastic_then_clean_oversampled.yaml --seeds 0 1 2 3 4 5 6 7
+python experiments/run_baseline.py --config configs/baseline_fmnist_rare_boot_oversampled.yaml --seeds 0 1 2 3 4 5 6 7
 ```
 
 Each `summary.json` records the final test confusion matrix (`test_confusion[true][predicted]`).
