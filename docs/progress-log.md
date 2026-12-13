@@ -2,6 +2,19 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-13: Single-class scarcity, separating "late" from "ends on distortion"
+- Question: in the entry below, the late elastic dreams end on distorted training, while the during-training control ends on 20 clean epochs. How much of the 8.3-point ankle-boot gap is the ending? Two new arms per rare class, 8 seeds, rare class oversampled throughout: the control without its clean phase (elastic + oversampling for 80 epochs; `configs/baseline_fmnist_rare_{boot,trouser}_elastic_oversampled.yaml`), and the late dreams followed by 20 clean epochs (new `dream.clean_epochs` in `run_dream.py`; `configs/dream_fmnist_rare_{boot,trouser}_elastic_then_clean.yaml`, 100 epochs in all). Epoch 80 of the second arm reproduces the dream arm exactly on every seed, a check of the new code.
+- Results: rare-class test accuracy (%), with overall test accuracy (%) in brackets. Each cell compares one ordering with one ending:
+
+  | rare class | ends on distortion: during training (80) | ends on distortion: late dreams (80) | ends clean: during training (60 + 20) | ends clean: late dreams (80 + 20) |
+  |---|---|---|---|---|
+  | ankle boot | 81.3 ± 5.7 (84.36) | **86.0** (84.54) | 77.7 (85.22) | 80.6 (85.17) |
+  | trouser | **93.9** (85.22) | 93.4 (85.09) | 92.8 (**86.18**) | 92.2 (86.02) |
+
+- The ending explains about half of the gap. A final clean phase costs the rare class in both orders (ankle boot −5.3 after the dreams, 7/8 seeds worse, p 0.02; trouser −1.2, p 0.06) and raises overall accuracy by about 1 point (the common classes). Ending on distortion is a trade: better rare class, worse common classes.
+- With the ending matched, late still helps ankle boot: +4.7 over the during-training arm when both end distorted (6/8 seeds, p 0.06), +3.0 when both end clean (6/8, p 0.03; the late arm has 20 more epochs). For trouser, timing does nothing at either ending (−0.4 and −0.6, not significant).
+- So a timing effect for the rare class with close relatives survives the confound, at about 3–5 points instead of 8, with p-values of 0.03–0.06 from one rare class of each kind. It is the strongest evidence in the project that a dream phase does something augmentation does not, and it is still thin: it needs another class with relatives (sneaker, sandal, or shirt with T-shirt/pullover/coat) and another class without (bag) before it can be called a pattern.
+
 ## 2026-12-13: Single-class scarcity, timing control (oversampling during training)
 - Question: in the entry below, late elastic dreams with the rare class oversampled beat every other arm on the rare class, but the distorted-then-clean arms never oversampled it. Is the gain from doing it late (a dream phase), or just from showing the rare class often and distorted? New option `train.oversample` in `run_baseline.py` (oversampling in every epoch, augmented and clean). Two controls per rare class, 8 seeds, same splits: elastic 0.2 on half of each batch for 60 epochs, then 20 clean epochs, oversampled throughout (`configs/baseline_fmnist_rare_{boot,trouser}_elastic_then_clean_oversampled.yaml`); and 80 plain epochs, oversampled throughout (`configs/baseline_fmnist_rare_{boot,trouser}_oversampled.yaml`).
 - Results: rare-class test accuracy (%) and overall test accuracy (%); the changes are against the late elastic dreams with oversampling (seeds that improved, exact sign-flip p):

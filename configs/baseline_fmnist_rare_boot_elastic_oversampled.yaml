@@ -1,0 +1,33 @@
+# Single-class scarcity: only 20 ankle boot images (class 9), 200 of every other class.
+# Confound check: the during-training control (elastic_then_clean_oversampled) without its clean
+# phase, so it ends on distorted training like the late dreams: 80 epochs with half of each batch
+# elastically warped (strength 0.2), the rare class oversampled throughout.
+name: baseline_fmnist_rare_boot_elastic_oversampled
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # 200 per class before the rare class is cut
+  val_size: 5000
+  root: data
+  class_counts: {9: 20}   # ankle boot: 20 training images (close relatives: sandal (5) and sneaker (7))
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 80
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+  oversample: true      # repeat the rare class to 200 per epoch
+  augment: {name: dream, strategy: elastic, strength: 0.2, rho: 0.5}
+
+device: auto

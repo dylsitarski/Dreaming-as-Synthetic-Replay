@@ -1,0 +1,24 @@
+# Single-class scarcity: only 20 trouser images (class 1), 200 of every other class.
+# Confound check: the late elastic dreams with oversampling (dream_fmnist_rare_trouser_elastic,
+# oversample=True) end on distorted training, the during-training control ends on 20 clean epochs.
+# Here the dreams are followed by 20 clean oversampled epochs (100 epochs in all; epoch 80 is the
+# dream arm itself).
+name: dream_fmnist_rare_trouser_elastic_then_clean
+wake_run: results/baseline_fmnist_rare_trouser
+
+dream:
+  strategy: elastic
+  strength: 0.2
+  rho: 0.5
+  labels: original
+  optimizer: fresh
+  epochs: 20
+  oversample: true
+  clean_epochs: 20      # then 20 clean epochs, same optimizer, still oversampled
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto

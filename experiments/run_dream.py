@@ -14,7 +14,8 @@ loaded, and every batch is made from the model alone or from a VAE trained in th
 see experiments/train_vae.py and src/dreamreplay/data_free.py).
 
 Outputs go to results/<name>/<key>=<value>/seed<k>/ as for run_baseline.py, with dream.pt in
-place of wake.pt. summary.json adds the wake-phase final metrics, so before/after is one lookup.
+place of wake.pt. With `dream.clean_epochs`, clean epochs follow the dream phase.
+summary.json adds the wake-phase final metrics, so before/after is one lookup.
 """
 
 import argparse
@@ -136,6 +137,20 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
         batch_fn=batch_fn,
         extra_loss=extra_loss,
     )
+    # Optional clean epochs after the dream phase (`dream.clean_epochs`): the same optimizer and
+    # loader (oversampled if `dream.oversample`), no dreaming, logged as phase "clean".
+    if dcfg.get("clean_epochs", 0) > 0:
+        history = fit(
+            model,
+            train_loader,
+            eval_loaders,
+            opt,
+            dcfg["clean_epochs"],
+            device,
+            phase="clean",
+            history=history,
+            log_every=tcfg.get("log_every", 1),
+        )
 
     out = out_root / cfg["name"] / cfg.get("run", "") / f"seed{seed}"
     out.mkdir(parents=True, exist_ok=True)
