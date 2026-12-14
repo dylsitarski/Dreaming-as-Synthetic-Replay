@@ -2,6 +2,25 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-14: Recombination strength sweep with 20% wrong labels (inverted U)
+- Question: the original hypothesis was an inverted U, with test accuracy rising and then falling as dream strength increases. On clean labels it was weak. Does it show where overfitting costs accuracy? Patch recombination (labels mixed by area, rho 0.5, fresh Adam, 20 epochs) at strengths 0, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0 on the 8 noisy wake models (`configs/dream_fmnist_noisy20_recombine_strength.yaml`), `OMP_NUM_THREADS=3`, about 42 minutes in three lanes.
+- Check: strength 0 and 0.35 reproduce `dream_fmnist_noisy20_continue` and `dream_fmnist_noisy20_recombine` exactly.
+- Results: test accuracy (%), mean ± sd of 8 seeds; change from each seed's wake model (76.01) (seeds better, sign-flip p); test ECE; clean-label sweep (`dream_fmnist_recombine_rerun`, wake 85.55) for comparison:
+
+  | strength | noisy: test acc | noisy: vs wake | noisy: val acc | noisy: ECE % | clean: vs wake |
+  |---|---|---|---|---|---|
+  | 0.0 | 75.92 ± 0.73 | −0.10 (4/8, 0.53) | 76.50 | 17.1 | +0.05 (4/8, 0.36) |
+  | 0.1 | 77.55 ± 0.87 | +1.54 (7/8, 0.016) | 78.17 | 3.2 | +0.21 (6/8, 0.14) |
+  | 0.2 | 78.09 ± 0.85 | +2.08 (8/8, 0.008) | 78.74 | 2.2 | +0.24 (7/8, 0.055) |
+  | **0.35** | **78.18 ± 1.05** | **+2.16 (8/8, 0.008)** | **78.81** | 2.5 | **+0.36 (6/8, 0.031)** |
+  | 0.5 | 77.78 ± 1.06 | +1.76 (7/8, 0.016) | 78.15 | 4.9 | +0.18 (5/8, 0.22) |
+  | 0.75 | 76.95 ± 0.56 | +0.93 (6/8, 0.031) | 77.42 | 7.9 | +0.04 (6/8, 0.85) |
+  | 1.0 | 76.73 ± 0.82 | +0.72 (6/8, 0.031) | 77.32 | 9.0 | +0.08 (5/8, 0.31) |
+
+- Noisy labels: 0.1 − 0 = +1.64 (7/8, p 0.016); 0.2 − 0.1 = +0.54 (5/8, p 0.06); 0.35 − 0.2 = +0.08 (p 0.85); 0.5 − 0.35 = −0.40 (2/8, p 0.28); 0.75 − 0.5 = −0.83 (1/8, p 0.023); 1.0 − 0.75 = −0.22 (p 0.41). Peak (0.35) − 1.0 = +1.44 (8/8, p 0.008); on clean labels +0.28 (7/8, p 0.07). Validation picks 0.35 in both. The mislabeled training images stay fitted at every strength (99.3–100%).
+- Reading: with wrong labels the hypothesized inverted U is clear: a sharp rise from 0 to 0.1–0.2, a plateau at 0.2–0.35, and a fall to 1.0. Calibration error shows the same shape in reverse (minimum at 0.2). Even the strongest dreams stay above no dreams (+0.72), so too much distortion shrinks the gain rather than reversing it. The best dreams still stay below distortion before clean training (80.65 for CutMix) and early stopping (82.07).
+- New figure: `report/figures/strength.pdf` (`strength_figure` in `experiments/make_report_figures.py`).
+
 ## 2026-12-14: Label noise (20% wrong training labels)
 - Question: on clean labels the wake model's test accuracy never falls, so overfitting costs little accuracy and the dream gains are small. Do the dreams help more when overfitting does cost accuracy? 20% of training labels (400 of 2,000) flipped to a random other class (`label_noise: 0.2`, fixed per seed); images, validation and test labels unchanged. 8 seeds, `OMP_NUM_THREADS=3`, run with `experiments/run_label_noise.py`, compared with `experiments/compare_label_noise.py`.
 - Wake model (`configs/baseline_fmnist_noisy20.yaml`): test accuracy peaks at 81.58% (epoch 6) and falls to 76.01% at epoch 60 (−5.57); train accuracy on the given labels reaches 100%. Early stopping at the best validation epoch: 82.07%, +6.06 over the final model (8/8, p 0.008).

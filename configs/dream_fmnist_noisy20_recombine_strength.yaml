@@ -1,0 +1,25 @@
+# Label-noise strength sweep for patch-recombination dreams: tests for the hypothesized inverted U
+# (accuracy rising, then falling, with dream strength) where overfitting costs accuracy.
+# Same grid as the clean-label sweep (dream_fmnist_recombine.yaml) and the same noisy wake
+# checkpoints as dream_fmnist_noisy20_recombine.yaml, so strengths 0.0 and 0.35 should reproduce
+# dream_fmnist_noisy20_continue and dream_fmnist_noisy20_recombine.
+name: dream_fmnist_noisy20_recombine_strength
+wake_run: results/baseline_fmnist_noisy20
+
+dream:
+  strategy: patch_recombine
+  strength: 0.35        # set by the sweep: expected fraction of patches replaced
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original      # the strategy's own labels (the noisy ones for unmixed images)
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.0, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0]

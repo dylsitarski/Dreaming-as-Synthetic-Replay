@@ -4,7 +4,7 @@ Usage:
     python experiments/make_report_figures.py
 
 The order comparison uses the validation-picked runs listed in docs/progress-log.md (12-07 to 12-08
-entries); the alternating and rare-class figures read every seed's summary.json directly.
+entries); the alternating, strength and rare-class figures read every seed's summary.json directly.
 """
 
 import json
@@ -132,10 +132,39 @@ def rare_figure() -> None:
     plt.close(fig)
 
 
+def wake_acc(path: Path) -> np.ndarray:
+    return np.array(
+        [100 * json.loads((path / f"seed{s}" / "summary.json").read_text())["wake_final"]["test_acc"] for s in SEEDS]
+    )
+
+
+def strength_figure() -> None:
+    # Change in test accuracy against each seed's own wake model, for patch-recombination dreams
+    # of every strength, on clean labels and with 20% wrong training labels.
+    strengths = [0.0, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0]
+    panels = [
+        ("Clean labels", R / "dream_fmnist_recombine_rerun"),
+        ("20% wrong labels", R / "dream_fmnist_noisy20_recombine_strength"),
+    ]
+    fig, axes = plt.subplots(1, 2, figsize=(6.0, 2.6))
+    for ax, (title, base) in zip(axes, panels):
+        wake = wake_acc(base / "strength=0.0")
+        d = np.array([final_acc(base / f"strength={s}") - wake for s in strengths])
+        ax.errorbar(strengths, d.mean(1), yerr=d.std(1, ddof=1), color=BLUE, marker="o", ms=4, capsize=3)
+        ax.axhline(0, color="black", lw=0.8)
+        ax.set_title(title)
+    axes[0].set_ylabel("Change vs. wake model (points)")
+    fig.supxlabel("Dream strength (expected share of patches replaced)", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(OUT / "strength.pdf")
+    plt.close(fig)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     order_figure()
     alternating_figure()
+    strength_figure()
     try:
         rare_figure()
     except FileNotFoundError as e:
