@@ -2,6 +2,19 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-13: Single-class scarcity, replication on sneaker and bag
+- Question: does the ankle-boot timing effect (entry below) hold for another class with close relatives (sneaker, class 7: ankle boot and sandal) and fail for another class without one (bag, class 8)? Same design as for ankle boot and trouser, 8 seeds, 20 rare-class training images: wake, +20 clean oversampled, late elastic dreams (with and without 20 clean epochs after), and elastic during training ending distorted or clean (`configs/*_fmnist_rare_{sneaker,bag}*.yaml`).
+- Results: rare-class test accuracy (%), mean of 8 seeds:
+
+  | rare class | wake | +20 clean, oversampled | during, ends distorted | late, ends distorted | during, ends clean | late, ends clean |
+  |---|---|---|---|---|---|---|
+  | sneaker | 66.8 | 70.1 | 68.0 | **71.9** ± 7.3 | 67.9 | 68.8 |
+  | bag | 74.6 | 78.6 | 80.9 | 81.7 | **84.4** | 83.1 |
+
+- Sneaker goes the same way as ankle boot, but weaker and noisier: late beats during by +3.9 when both end distorted (7/8 seeds, p 0.13) and by +0.9 when both end clean (p 0.56); late dreams beat the clean control by only +1.8 (p 0.52). Bag shows no timing effect (+0.8 and −1.3, not significant); for bag, warping during training and then ending clean is best, and the clean ending raises its recall (+3.5, 8/8, p 0.008).
+- Ending clean raises overall accuracy for every class (+0.6 to +1.2 for the late arm, 8/8 seeds each).
+- So the timing effect is clear for ankle boot only, repeats in direction for sneaker, and is absent for both classes without relatives. It is reported as a hypothesis, not a finding. Figure: `experiments/make_report_figures.py` writes `rare_class.pdf`.
+
 ## 2026-12-13: Single-class scarcity, separating "late" from "ends on distortion"
 - Question: in the entry below, the late elastic dreams end on distorted training, while the during-training control ends on 20 clean epochs. How much of the 8.3-point ankle-boot gap is the ending? Two new arms per rare class, 8 seeds, rare class oversampled throughout: the control without its clean phase (elastic + oversampling for 80 epochs; `configs/baseline_fmnist_rare_{boot,trouser}_elastic_oversampled.yaml`), and the late dreams followed by 20 clean epochs (new `dream.clean_epochs` in `run_dream.py`; `configs/dream_fmnist_rare_{boot,trouser}_elastic_then_clean.yaml`, 100 epochs in all). Epoch 80 of the second arm reproduces the dream arm exactly on every seed, a check of the new code.
 - Results: rare-class test accuracy (%), with overall test accuracy (%) in brackets. Each cell compares one ordering with one ending:
