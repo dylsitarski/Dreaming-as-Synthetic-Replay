@@ -1,0 +1,28 @@
+# Label-noise control: plain training for 80 epochs, the same budget as wake + dream.
+name: baseline_fmnist_noisy20_plain80
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # balanced: 200 per class
+  val_size: 5000        # drawn from training images that are not in the train subset
+  root: data
+  label_noise: 0.2      # 400 of the 2,000 training labels changed to a random other class; val and test stay clean
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 80
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto

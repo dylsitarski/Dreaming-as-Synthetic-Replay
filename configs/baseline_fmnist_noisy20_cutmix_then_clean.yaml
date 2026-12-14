@@ -1,0 +1,31 @@
+# Label-noise control: CutMix (alpha 1.0, half the batches) for 60 epochs, then 20 clean epochs
+# with the same optimizer, the best schedule with clean labels.
+name: baseline_fmnist_noisy20_cutmix_then_clean
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # balanced: 200 per class
+  val_size: 5000        # drawn from training images that are not in the train subset
+  root: data
+  label_noise: 0.2      # 400 of the 2,000 training labels changed to a random other class; val and test stay clean
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 60
+  clean_epochs: 20      # then 20 clean epochs, same optimizer
+  augment: {name: cutmix, alpha: 1.0, prob: 0.5}
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto

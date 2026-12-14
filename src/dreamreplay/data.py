@@ -90,6 +90,7 @@ def load_splits(
     root: str = "data",
     seed: int = 0,
     class_counts: dict[int, int] | None = None,
+    label_noise: float = 0.0,
 ) -> Splits:
     """Load a dataset and return a small class-balanced train set, a val set, and the full test set.
 
@@ -100,6 +101,11 @@ def load_splits(
     The kept images are a random subset of that class's balanced draw, and the dropped ones are
     not moved to the val set, so every other training image and the val and test sets are the
     same as in the balanced split with the same seed.
+
+    `label_noise` gives a fraction of the *training* images a wrong label: exactly
+    round(label_noise * n) images, each relabeled to a uniformly random other class. The val and
+    test labels stay correct. The noise uses its own random stream, so the images in every split
+    are the same as without noise.
     """
     if name not in _DATASETS:
         raise ValueError(f"Unknown dataset {name!r}; choose from {list(_DATASETS)}")
@@ -128,8 +134,18 @@ def load_splits(
             keep[pos[count:]] = False
         train_idx = train_idx[keep]
 
+    y_train = y_tr[train_idx].clone()
+    if label_noise:
+        if not 0 < label_noise < 1:
+            raise ValueError(f"label_noise must be in [0, 1), got {label_noise}")
+        noise_gen = torch.Generator().manual_seed(1_000_003 + seed)
+        flip = torch.randperm(len(y_train), generator=noise_gen)[: round(label_noise * len(y_train))]
+        # Adding 1..C-1 (mod C) always gives a different class, each with equal probability.
+        shift = torch.randint(1, num_classes, (len(flip),), generator=noise_gen)
+        y_train[flip] = (y_train[flip] + shift) % num_classes
+
     return Splits(
-        train=TensorDataset(x_tr[train_idx], y_tr[train_idx]),
+        train=TensorDataset(x_tr[train_idx], y_train),
         val=TensorDataset(x_tr[val_idx], y_tr[val_idx]),
         test=TensorDataset(x_te, y_te),
         in_channels=x_tr.shape[1],

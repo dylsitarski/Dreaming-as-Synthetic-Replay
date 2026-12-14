@@ -205,4 +205,17 @@ python experiments/run_dream.py --config configs/dream_fmnist_vae_class.yaml --s
 python experiments/run_dream.py --config configs/dream_fmnist_vae_teacher.yaml --seeds 0 1 2
 ```
 
+Label noise: `data.label_noise: 0.2` gives 20% of the training images a random wrong label (val and
+test stay correct, and the images are the same as without noise). With clean labels the wake
+model's test accuracy never falls during training; with wrong labels to memorize, it should. One
+script runs the whole study (noisy wake models, four dream phases, three 80-epoch controls) in
+parallel lanes, with `OMP_NUM_THREADS=3`; run everything on one computer:
+
+```bash
+python experiments/run_label_noise.py --check          # seed 0 wake only: does test accuracy fall?
+python experiments/compare_label_noise.py --check
+python experiments/run_label_noise.py                  # 8 seeds in 3 lanes (--lanes, --seeds)
+python experiments/compare_label_noise.py              # accuracy, early stopping, memorized wrong labels
+```
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow.

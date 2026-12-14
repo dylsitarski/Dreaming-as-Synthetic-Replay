@@ -1,0 +1,20 @@
+# Label-noise dreams: patch recombination with labels mixed by area, after the noisy wake phase.
+# Strength is the clean-label validation choice, not retuned. The dream phase uses the same noisy
+# training labels as the wake phase.
+name: dream_fmnist_noisy20_recombine
+wake_run: results/baseline_fmnist_noisy20
+
+dream:
+  strategy: patch_recombine
+  strength: 0.35
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original      # the strategy's own labels (the noisy ones for unmixed images)
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto

@@ -1,0 +1,31 @@
+# Label-noise wake phase: the plain 60-epoch baseline, but 20% of the training labels are wrong.
+# With clean labels, test accuracy never falls during training (overfitting shows only as
+# overconfidence). Memorizing wrong labels is expected to make it fall, which gives the dream
+# phase lost accuracy to recover. Early stopping is read from this run's log.
+name: baseline_fmnist_noisy20
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # balanced: 200 per class
+  val_size: 5000        # drawn from training images that are not in the train subset
+  root: data
+  label_noise: 0.2      # 400 of the 2,000 training labels changed to a random other class; val and test stay clean
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 60
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
