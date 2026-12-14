@@ -1,0 +1,35 @@
+# Mixing-fraction (rho) sweep for elastic warps followed by clean training, at the
+# validation-chosen strength (0.2). rho is the fraction of each batch kept clean during the 60
+# distorted epochs: 0.5 everywhere else in the project, 0 warps every image. Then 20 clean
+# epochs, same optimizer, as in baseline_fmnist_elastic_then_clean.yaml.
+name: baseline_fmnist_elastic_then_clean_rho
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # balanced: 200 per class
+  val_size: 5000        # drawn from training images that are not in the train subset
+  root: data
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 60
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+  clean_epochs: 20      # then 20 clean epochs, same optimizer
+  augment: {name: dream, strategy: elastic, strength: 0.2, rho: 0.5}   # rho set by the sweep
+
+device: auto
+
+sweep:
+  train.augment.rho: [0.0, 0.25, 0.75]

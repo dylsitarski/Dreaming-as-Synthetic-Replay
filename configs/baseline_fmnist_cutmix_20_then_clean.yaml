@@ -1,0 +1,33 @@
+# Order with the amount of distortion matched to the dream phase: CutMix (alpha 1.0, half the
+# batches) for the first 20 epochs, then 60 clean epochs with the same optimizer (80 in all).
+# Compare with CutMix 60 + 20 clean (baseline_fmnist_cutmix_alternating.yaml, 1 cycle), which
+# has three times as many CutMix epochs, and with 20 epochs of late CutMix dreams after the
+# 60-epoch wake phase. Epoch 20 is the CutMix-only result.
+name: baseline_fmnist_cutmix_20_then_clean
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # balanced: 200 per class
+  val_size: 5000        # drawn from training images that are not in the train subset
+  root: data
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 20            # CutMix epochs
+  clean_epochs: 60      # then clean epochs, same optimizer
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+  augment: {name: cutmix, alpha: 1.0, prob: 0.5}
+
+device: auto

@@ -1,0 +1,33 @@
+# Order with the amount of distortion matched to the dream phase: elastic warps (strength 0.2,
+# half of every batch) for the first 20 epochs, then 60 clean epochs with the same optimizer
+# (80 in all). Compare with the elastic dreams after the wake phase (dream_fmnist_elastic.yaml,
+# 60 clean + 20 warped) and with 60 warped + 20 clean (baseline_fmnist_elastic_then_clean.yaml).
+# Epoch 20 is the warp-only result.
+name: baseline_fmnist_elastic_20_then_clean
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # balanced: 200 per class
+  val_size: 5000        # drawn from training images that are not in the train subset
+  root: data
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 20            # elastic epochs
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+  clean_epochs: 60      # then 60 clean epochs, same optimizer
+  augment: {name: dream, strategy: elastic, strength: 0.2, rho: 0.5}   # validation choice for 60 + 20
+
+device: auto

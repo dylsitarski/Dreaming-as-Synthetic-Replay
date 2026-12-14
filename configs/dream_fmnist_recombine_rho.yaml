@@ -1,0 +1,24 @@
+# Mixing-fraction (rho) sweep for patch-recombination dreams at their validation-chosen strength
+# (0.35). rho is the fraction of each batch kept clean: 0.5 everywhere else in the project,
+# 0 means every image in the batch is dreamed. Same wake checkpoints as
+# dream_fmnist_recombine_rerun.yaml, so rho 0.5 should reproduce its strength=0.35 runs.
+name: dream_fmnist_recombine_rho
+wake_run: results/baseline_fmnist
+
+dream:
+  strategy: patch_recombine
+  strength: 0.35        # validation choice at rho 0.5
+  rho: 0.5              # set by the sweep: fraction of each batch kept clean
+  labels: original      # the strategy's own labels
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.rho: [0.0, 0.25, 0.5, 0.75]

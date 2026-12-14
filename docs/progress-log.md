@@ -2,6 +2,53 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-14: Label noise (20% wrong training labels)
+- Question: on clean labels the wake model's test accuracy never falls, so overfitting costs little accuracy and the dream gains are small. Do the dreams help more when overfitting does cost accuracy? 20% of training labels (400 of 2,000) flipped to a random other class (`label_noise: 0.2`, fixed per seed); images, validation and test labels unchanged. 8 seeds, `OMP_NUM_THREADS=3`, run with `experiments/run_label_noise.py`, compared with `experiments/compare_label_noise.py`.
+- Wake model (`configs/baseline_fmnist_noisy20.yaml`): test accuracy peaks at 81.58% (epoch 6) and falls to 76.01% at epoch 60 (−5.57); train accuracy on the given labels reaches 100%. Early stopping at the best validation epoch: 82.07%, +6.06 over the final model (8/8, p 0.008).
+- Results: final test accuracy (%), mean ± sd of 8 seeds; change from wake (seeds better, p); % of the 400 mislabeled training images predicted as their given (wrong) label:
+
+  | arm | test acc | vs wake | wrong labels fitted |
+  |---|---|---|---|
+  | wake, 60 epochs | 76.01 ± 0.70 | | 100.0 |
+  | wake + 20 clean (fresh Adam) | 75.92 ± 0.68 | −0.10 (4/8, 0.53) | 100.0 |
+  | plain, 80 epochs | 75.89 ± 0.62 | −0.13 (3/8, 0.09) | 100.0 |
+  | wake + recombination dreams 0.35 | 78.18 ± 0.98 | +2.16 (8/8, 0.008) | 99.3 |
+  | wake + late CutMix dreams 0.2 | 78.42 ± 0.67 | +2.41 (8/8, 0.008) | 99.8 |
+  | wake + elastic dreams 0.2 | 75.90 ± 1.45 | −0.11 (2/8, 0.84) | 98.9 |
+  | elastic 60 + 20 clean | 79.54 ± 0.39 | +3.52 (8/8, 0.008) | 100.0 |
+  | CutMix 60 + 20 clean | 80.65 ± 0.52 | +4.63 (8/8, 0.008) | 100.0 |
+
+- Check: the 80-epoch plain runs match the wake models at epoch 60.
+- Reading: the mixing dreams gain about 2.2–2.4 points instead of about 0.3 on clean labels, so the small clean-label gains look like a consequence of overfitting costing little accuracy there. The ranking is unchanged: distortion before clean training is best, elastic dreams do nothing, and every arm stays below early stopping (82.07). No arm unlearns the wrong labels (≥98.9% still fitted), probably because half of each dream batch is clean data with the same wrong labels; the gain is in behavior on new images, not in undoing memorization.
+- Limits: one noise rate, uniform random (symmetric) noise.
+
+## 2026-12-14: Order with the amount of distortion matched (20 distorted + 60 clean)
+- Question: the reverse-order runs (60 distorted, then 20 clean) have three times as many distorted epochs as the dream runs (60 clean, then 20 distorted), so "before is better" mixes order with amount. With the amount matched, is before still better? 20 distorted epochs, then 60 clean with the same optimizer, 8 seeds, `OMP_NUM_THREADS=3`: CutMix (alpha 1.0, half the batches; `configs/baseline_fmnist_cutmix_20_then_clean.yaml`) and elastic warps (strength 0.2, rho 0.5; `configs/baseline_fmnist_elastic_20_then_clean.yaml`).
+- Results: test accuracy (%), mean of 8 seeds; changes are paired (seeds better, sign-flip p):
+
+  | distortion | dream order: 60 clean + 20 distorted | **20 distorted + 60 clean** | 60 distorted + 20 clean |
+  |---|---|---|---|
+  | elastic 0.2 | 85.34 | **85.94**: +0.60 vs dream order (8/8, p 0.008); −0.57 vs 60 + 20 (0/8, p 0.008) | 86.51 |
+  | CutMix | 85.84 (late CutMix dreams, fixed box 0.2) | **86.22**: +0.38 vs dream order (6/8, p 0.03); −0.74 vs 60 + 20 (0/8, p 0.008) | 86.96 (same optimizer, alternating run with 1 cycle) |
+
+- Both also beat 60 plain + 20 clean epochs (85.60): CutMix +0.63, elastic +0.34, all 8 seeds. At epoch 20, before the clean phase, they are at 85.11 (CutMix) and 84.74 (elastic).
+- So order matters on its own: with the same 20 distorted epochs, putting them first is better. It explains about half of the old gap for elastic (0.60 of 1.17) and about a third for CutMix (0.38 of 1.12); the rest is the larger amount of distortion. The CutMix dream-order arm is not an exact match (a box of fixed size, fresh optimizer).
+
+## 2026-12-14: Fraction of each batch kept clean (rho)
+- Question: every dream and distorted-then-clean run kept half of each batch clean (rho 0.5), a fixed choice that was never tuned. Do the results depend on it? Two sweeps, 8 seeds, strengths fixed at their rho-0.5 validation choices: patch-recombination dreams (strength 0.35) at rho 0, 0.25, 0.5 and 0.75 (`configs/dream_fmnist_recombine_rho.yaml`), and elastic warps (strength 0.2) for 60 epochs then 20 clean at rho 0, 0.25 and 0.75 (`configs/baseline_fmnist_elastic_then_clean_rho.yaml`; rho 0.5 is the existing `baseline_fmnist_elastic_then_clean` run). `OMP_NUM_THREADS=3`; a seed-0 rerun of the elastic rho-0.5 run reproduced it exactly (86.61%).
+- Results: test accuracy (%), change against the wake model (85.55%) with seeds better and sign-flip p, and mean validation accuracy:
+
+  | rho (fraction clean) | 0 (all dreamed) | 0.25 | 0.5 | 0.75 |
+  |---|---|---|---|---|
+  | recombination dreams | 85.14, −0.41 (1/8, p 0.03) | 85.89, +0.34 (7/8, p 0.07) | 85.86, +0.30 (7/8, p 0.02) | 85.75, +0.20 (6/8, p 0.17) |
+  | recombination, val | 85.84 | 86.63 | 86.61 | 86.64 |
+  | elastic 60, then 20 clean | 86.19, +0.64 (8/8) | 86.55, +1.00 (8/8) | **86.51, +0.96 (8/8)** | 86.41, +0.86 (8/8) |
+  | elastic then clean, val | 86.79 | 87.15 | **87.21** | 87.08 |
+
+- Dreaming every image (rho 0) is worse in both: recombination then lowers test accuracy, and elastic-then-clean is 0.31 below rho 0.5 (1/8 seeds better, p 0.02; 0.82 lower before the clean phase). Between 0.25 and 0.75 nothing changes: elastic-then-clean differs from rho 0.5 by +0.05 and −0.09 (p 0.43 and 0.41), and validation picks rho 0.5. For recombination, validation is flat (86.61–86.64).
+- So keeping some clean images in each batch matters, but how many does not, and the conclusions drawn at rho 0.5 hold across 0.25–0.75.
+- Note: the rho-0.5 recombination arm gives +0.30, not the +0.36 of the 12-08 rerun. Seeds 0–2 start from the same wake models as that run; for seeds 3–7, the wake test accuracies it recorded differ from the current checkpoints by 0.03–0.09 points, so it started from slightly different wake models (most likely an earlier training of those seeds). Every comparison in the table is paired within this sweep.
+
 ## 2026-12-13: Single-class scarcity, replication on sneaker and bag
 - Question: does the ankle-boot timing effect (entry below) hold for another class with close relatives (sneaker, class 7: ankle boot and sandal) and fail for another class without one (bag, class 8)? Same design as for ankle boot and trouser, 8 seeds, 20 rare-class training images: wake, +20 clean oversampled, late elastic dreams (with and without 20 clean epochs after), and elastic during training ending distorted or clean (`configs/*_fmnist_rare_{sneaker,bag}*.yaml`).
 - Results: rare-class test accuracy (%), mean of 8 seeds:
