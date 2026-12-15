@@ -1,0 +1,30 @@
+# CutMix from the start for 80 epochs: the same as baseline_fmnist_cutmix_wake.yaml, but trained
+# for the full wake + dream budget (60 + 20 epochs), so it compares with dream runs at the same
+# number of epochs. Epoch 60 of this run is the 60-epoch CutMix baseline.
+name: baseline_fmnist_cutmix_80
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # balanced: 200 per class
+  val_size: 5000        # drawn from training images that are not in the train subset
+  root: data
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 80
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+  augment: {name: cutmix, alpha: 1.0, prob: 0.5}
+
+device: auto

@@ -55,6 +55,21 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
         batch_fn=batch_fn,
         label_smoothing=tcfg.get("label_smoothing", 0.0),
     )
+    # Optional clean phase after augmented training ("distorted first, then clean"): the same
+    # optimizer continues for `clean_epochs` more epochs on clean batches. Logged as phase "clean".
+    if tcfg.get("clean_epochs", 0) > 0:
+        history = fit(
+            model,
+            train_loader,
+            eval_loaders,
+            opt,
+            tcfg["clean_epochs"],
+            device,
+            phase="clean",
+            history=history,
+            log_every=tcfg.get("log_every", 1),
+            label_smoothing=tcfg.get("label_smoothing", 0.0),
+        )
 
     out = out_root / cfg["name"] / cfg.get("run", "") / f"seed{seed}"
     out.mkdir(parents=True, exist_ok=True)
@@ -72,6 +87,11 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
         "best_val_epoch": best_val["epoch"],
         "test_acc_at_best_val": best_val["test_acc"],
     }
+    if tcfg.get("clean_epochs", 0) > 0:
+        before = next(r for r in history if r["epoch"] == tcfg["epochs"])
+        summary["before_clean"] = {
+            k: before[k] for k in ("epoch", "train_acc", "val_acc", "test_acc", "gap")
+        }
     (out / "summary.json").write_text(json.dumps(summary, indent=2))
     return summary
 

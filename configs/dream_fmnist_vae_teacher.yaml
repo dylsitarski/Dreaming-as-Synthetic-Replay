@@ -1,0 +1,24 @@
+# Data-free dreams from a VAE trained in the wake phase, labelled with the frozen wake model's
+# soft predictions (self-distillation). At learning rate 1e-4 the model did not move in a pilot.
+name: dream_fmnist_vae_teacher
+wake_run: results/baseline_fmnist
+vae_run: results/vae_fmnist   # conditional VAEs from configs/vae_fmnist.yaml (train_vae.py)
+
+dream:
+  source: vae           # data-free: dreams are VAE samples; no training image is loaded
+  labels: teacher
+  temperature: 1.0      # latent scale of VAE samples; set by the sweep
+  anchor: 0.0
+  lr: 0.001
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.temperature: [0.5, 1.0, 2.0]

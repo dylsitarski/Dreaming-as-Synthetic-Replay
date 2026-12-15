@@ -1,0 +1,25 @@
+# Dream phase with Gaussian-noise dreams, swept over distortion strength.
+# Starts from the wake-phase baseline checkpoints (run baseline_fmnist.yaml first) and follows
+# the dream protocol: 20 dream epochs (80 in total), half of each batch dreamed, original labels.
+# Strength 0 leaves dreamed images clean, so it is the clean-continuation control: the same
+# 20 extra epochs on clean data only.
+name: dream_fmnist_noise
+wake_run: results/baseline_fmnist
+
+dream:
+  strategy: gaussian_noise
+  strength: 0.5         # set by the sweep
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original      # or teacher: soft predictions of the frozen wake model
+  optimizer: restore    # kept so the committed results reproduce; the default is now fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.0, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0]

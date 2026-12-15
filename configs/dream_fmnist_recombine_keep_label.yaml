@@ -1,0 +1,25 @@
+# Control for patch_recombine: the same recombined images, but each keeps its own original
+# label, as noise dreams do. At high strength the label no longer matches the content.
+# Otherwise the same as dream_fmnist_noise_fresh_opt.yaml (fresh optimizer, rho 0.5, 20 dream
+# epochs, wake checkpoints from results/baseline_fmnist).
+# Strength 0 is the clean-continuation control.
+name: dream_fmnist_recombine_keep_label
+wake_run: results/baseline_fmnist
+
+dream:
+  strategy: patch_recombine_keep_label
+  strength: 0.5         # set by the sweep: expected fraction of patches replaced
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original      # the strategy's own labels
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.0, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0]

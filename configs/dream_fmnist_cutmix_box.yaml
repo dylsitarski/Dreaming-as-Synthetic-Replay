@@ -1,0 +1,28 @@
+# Late-CutMix control for recombination dreams: each dreamed image gets one square box, covering
+# a fraction `strength` of its area, from one other training image, and the label mixes the two
+# classes by area. This is standard CutMix with a fixed box size, applied only in the dream phase.
+# It matches patch_recombine's expected pasted area, but in one box from one donor instead of
+# grid patches from many. At strength 1 the box is the whole image, so a dream is just another
+# clean training image: clean replay, not a collage.
+# Otherwise the same as dream_fmnist_recombine.yaml (fresh optimizer, rho 0.5, 20 dream epochs).
+# Strength 0 (the clean-continuation control) is not repeated here; use the recombination sweep's.
+name: dream_fmnist_cutmix_box
+wake_run: results/baseline_fmnist
+
+dream:
+  strategy: cutmix_box
+  strength: 0.5         # set by the sweep: fraction of the image covered by the box
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original      # the strategy's own labels (mixed by area)
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.1, 0.2, 0.35, 0.5, 0.75, 1.0]

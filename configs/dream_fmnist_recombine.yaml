@@ -1,0 +1,27 @@
+# Patch-recombination dreams labeled by content: each patch is replaced, with probability
+# strength, by the same patch of another training image, and the label mixes the classes by
+# area (like CutMix, but many donors per image). At strength 1 an image is a collage of other
+# images.
+# Otherwise the same as dream_fmnist_noise_fresh_opt.yaml (fresh optimizer, rho 0.5, 20 dream
+# epochs, wake checkpoints from results/baseline_fmnist).
+# Strength 0 is the clean-continuation control.
+name: dream_fmnist_recombine
+wake_run: results/baseline_fmnist
+
+dream:
+  strategy: patch_recombine
+  strength: 0.5         # set by the sweep: expected fraction of patches replaced
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original      # the strategy's own labels
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.0, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0]

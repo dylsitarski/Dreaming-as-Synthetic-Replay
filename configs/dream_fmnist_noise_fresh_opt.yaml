@@ -1,0 +1,23 @@
+# Same as dream_fmnist_noise.yaml, but the dream phase starts a fresh Adam optimizer (same
+# settings, new state) instead of restoring the wake phase's state. Tests whether the restored
+# state causes the sharp accuracy drop in the first dream epoch.
+name: dream_fmnist_noise_fresh_opt
+wake_run: results/baseline_fmnist
+
+dream:
+  strategy: gaussian_noise
+  strength: 0.5         # set by the sweep
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original      # or teacher: soft predictions of the frozen wake model
+  optimizer: fresh      # or restore: continue with the wake phase's optimizer state
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.0, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0]
