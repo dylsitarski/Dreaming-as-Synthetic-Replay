@@ -1,0 +1,24 @@
+# Training-set size: patch-recombination dreams at the strength chosen with 2,000 images (0.35),
+# and the clean-continuation control (strength 0), on wake models trained on 500 images
+# (results/baseline_fmnist_size/train_size=500, from baseline_fmnist_size.yaml).
+# Otherwise the same as dream_fmnist_recombine.yaml.
+name: dream_fmnist_recombine_n500
+wake_run: results/baseline_fmnist_size/train_size=500
+
+dream:
+  strategy: patch_recombine
+  strength: 0.5         # set by the sweep: expected fraction of patches replaced
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original      # the strategy's own labels
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.0, 0.35]

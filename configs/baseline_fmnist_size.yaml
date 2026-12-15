@@ -1,0 +1,31 @@
+# Training-set size: the plain wake model of baseline_fmnist.yaml (2,000 images) trained on 500
+# and 8,000 class-balanced images instead, for the dream runs in dream_fmnist_recombine_n*.yaml.
+name: baseline_fmnist_size
+
+data:
+  name: fashion_mnist
+  train_size: 2000      # balanced: 200 per class
+  val_size: 5000        # drawn from training images that are not in the train subset
+  root: data
+
+model:
+  arch: small_cnn
+  width: 32
+  hidden: 256
+  dropout: 0.0
+
+optim:
+  name: adam
+  lr: 0.001
+  weight_decay: 0.0
+
+train:
+  epochs: 60
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  data.train_size: [500, 8000]

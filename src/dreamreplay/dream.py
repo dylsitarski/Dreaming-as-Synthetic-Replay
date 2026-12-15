@@ -6,9 +6,11 @@ information left for noise and recombination; calibrated for transformations, se
 Strategies draw all randomness from `gen`, so runs are reproducible. `target` is class indices or
 per-class probabilities (`num_classes` wide), as for `batch_fn` in `train.py`.
 
-Three kinds: distortion (`gaussian_noise`), transformation (`gaussian_blur`, `elastic`), which
-changes an image's shape or detail but keeps its content, and recombination (`patch_recombine`,
-`patch_recombine_keep_label`, `cutmix_box`), which builds each dream from other training images.
+Three kinds: distortion (`gaussian_noise`, `input_dropout`), transformation (`gaussian_blur`,
+`elastic`), which changes an image's shape or detail but keeps its content, and recombination
+(`patch_recombine`, `patch_recombine_keep_label`, `cutmix_box`), which builds each dream from other
+training images, or blends it with one (`interpolate`). `patch_recombine_label_only` is a control that keeps the images and changes only
+the labels.
 
 `dream_batch_fn` turns a strategy into a `batch_fn` for `fit`. In each batch, a fraction `rho`
 of the images stay clean and the rest are dreamed, freshly every batch (see the protocol in
@@ -50,6 +52,19 @@ def gaussian_noise(
     """
     noise = torch.randn(x.shape, generator=gen)
     return math.sqrt(1 - strength) * x + math.sqrt(strength) * noise, y
+
+
+def input_dropout(
+    x: torch.Tensor, y: torch.Tensor, strength: float, gen: torch.Generator, num_classes: int
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Sparse dream: set each pixel to 0, the mean of the normalized images, with probability s.
+
+    Dropout applied to the input layer (Srivastava et al., 2014), after Hoel's comparison of the
+    sparseness of dreams with dropout. Unlike dropout, the kept pixels are not rescaled, which
+    would raise the contrast of the image. At strength 1 the image is blank.
+    """
+    keep = torch.rand(x.shape, generator=gen) >= strength
+    return x * keep, y
 
 
 # Transformation dreams. Unlike noise, they never remove all class information (a blurred
@@ -163,6 +178,38 @@ def patch_recombine_keep_label(
     return _recombine(x, y, strength, gen, num_classes)[0], y
 
 
+def patch_recombine_label_only(
+    x: torch.Tensor, y: torch.Tensor, strength: float, gen: torch.Generator, num_classes: int
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """The labels of a recombination dream on the unchanged images.
+
+    The control for image mixing: each image keeps its pixels, but its target mixes in the
+    classes of the images that would have supplied its patches, by area, so the targets have
+    the same distribution as those of `patch_recombine`.
+    """
+    return x, _recombine(x, y, strength, gen, num_classes)[1]
+
+
+def interpolate(
+    x: torch.Tensor, y: torch.Tensor, strength: float, gen: torch.Generator, num_classes: int
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Interpolation dream: blend each image with another image, labels mixed by the same weight.
+
+    Mixup (Zhang et al., 2018) with a fixed weight instead of one drawn from a Beta distribution,
+    so it can be swept like other strengths. The other image gets weight strength / 2, so
+    strength 1 is an even blend of two images (a larger weight would make the other image the
+    dominant one).
+    """
+    n = len(y)
+    if n < 2:
+        return x, F.one_hot(y, num_classes).float()
+    donor = torch.randint(0, n - 1, (n,), generator=gen)
+    donor += donor >= torch.arange(n)
+    w = strength / 2
+    onehot = F.one_hot(y, num_classes).float()
+    return (1 - w) * x + w * x[donor], (1 - w) * onehot + w * onehot[donor]
+
+
 def cutmix_box(
     x: torch.Tensor, y: torch.Tensor, strength: float, gen: torch.Generator, num_classes: int
 ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -197,11 +244,14 @@ def cutmix_box(
 
 STRATEGIES: dict[str, Strategy] = {
     "gaussian_noise": gaussian_noise,
+    "input_dropout": input_dropout,
     "gaussian_blur": gaussian_blur,
     "elastic": elastic,
     "patch_recombine": patch_recombine,
     "patch_recombine_keep_label": patch_recombine_keep_label,
+    "patch_recombine_label_only": patch_recombine_label_only,
     "cutmix_box": cutmix_box,
+    "interpolate": interpolate,
 }
 
 

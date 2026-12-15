@@ -1,0 +1,25 @@
+# Sparse dreams: input dropout, where each pixel of a dreamed image is set to the mean of the
+# normalized images with probability strength (strategy input_dropout), keeping the original
+# label. A direct test of the comparison in the Overfitted Brain Hypothesis between the sparseness
+# of dreams and dropout. Otherwise the same as dream_fmnist_recombine.yaml (fresh optimizer, rho
+# 0.5, 20 dream epochs, wake checkpoints from results/baseline_fmnist).
+name: dream_fmnist_input_dropout
+wake_run: results/baseline_fmnist
+
+dream:
+  strategy: input_dropout
+  strength: 0.5         # set by the sweep: probability that a pixel is dropped
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original      # the strategy's own labels
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.0, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0]

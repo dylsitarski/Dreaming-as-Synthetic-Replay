@@ -1,0 +1,24 @@
+# Interpolation dreams (mixup with a fixed weight, strategy interpolate): each dreamed image is
+# blended with another training image, which gets weight strength / 2, and the labels are mixed by
+# the same weight. Strength 1 is an even blend. Otherwise the same as dream_fmnist_recombine.yaml
+# (fresh optimizer, rho 0.5, 20 dream epochs, wake checkpoints from results/baseline_fmnist).
+name: dream_fmnist_interpolate
+wake_run: results/baseline_fmnist
+
+dream:
+  strategy: interpolate
+  strength: 0.5         # set by the sweep: twice the weight of the other image
+  rho: 0.5              # fraction of each batch kept clean
+  labels: original      # the strategy's own labels
+  optimizer: fresh
+  epochs: 20
+
+train:
+  batch_size: 64
+  eval_batch_size: 1000
+  log_every: 1
+
+device: auto
+
+sweep:
+  dream.strength: [0.0, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0]
