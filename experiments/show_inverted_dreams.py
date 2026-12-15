@@ -13,15 +13,26 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import torch  # noqa: E402
+import matplotlib.pyplot as plt
+import torch
 
-from dreamreplay.data import normalizer  # noqa: E402
-from dreamreplay.data_free import INVERT_DEFAULTS, invert  # noqa: E402
-from dreamreplay.models import build_model  # noqa: E402
-from dreamreplay.utils import load_config  # noqa: E402
+from dreamreplay.data import normalizer
+from dreamreplay.data_free import INVERT_DEFAULTS, invert
+from dreamreplay.models import build_model
+from dreamreplay.utils import load_config
 
-FMNIST_NAMES = "T-shirt Trouser Pullover Dress Coat Sandal Shirt Sneaker Bag Boot".split()
+FMNIST_NAMES = [
+    "T-shirt",
+    "Trouser",
+    "Pullover",
+    "Dress",
+    "Coat",
+    "Sandal",
+    "Shirt",
+    "Sneaker",
+    "Bag",
+    "Boot",
+]
 
 
 def main() -> None:
@@ -45,7 +56,9 @@ def main() -> None:
     fig, axes = plt.subplots(len(args.tv), 10, figsize=(10, 1.25 * len(args.tv)), squeeze=False)
     for row, tv in zip(axes, args.tv):
         start = torch.rand(10, 1, 28, 28, generator=gen)
-        dreams = invert(model, start, classes, norm, INVERT_DEFAULTS["steps"], INVERT_DEFAULTS["lr"], tv)
+        dreams = invert(
+            model, start, classes, norm, INVERT_DEFAULTS["steps"], INVERT_DEFAULTS["lr"], tv
+        )
         with torch.no_grad():
             conf = model(norm(dreams)).softmax(1)[classes, classes]
         for ax, img, c, pc in zip(row, dreams, classes, conf):

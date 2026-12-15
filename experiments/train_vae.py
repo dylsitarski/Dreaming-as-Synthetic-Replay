@@ -16,14 +16,14 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import pandas as pd  # noqa: E402
-import torch  # noqa: E402
-import yaml  # noqa: E402
+import matplotlib.pyplot as plt
+import pandas as pd
+import torch
+import yaml
 
-from dreamreplay.data import denormalizer, load_splits, make_loader  # noqa: E402
-from dreamreplay.utils import get_device, load_config, set_seed  # noqa: E402
-from dreamreplay.vae import ConditionalVAE, vae_loss  # noqa: E402
+from dreamreplay.data import denormalizer, load_splits, make_loader
+from dreamreplay.utils import get_device, load_config, set_seed
+from dreamreplay.vae import ConditionalVAE, vae_loss
 
 
 @torch.no_grad()
@@ -47,7 +47,9 @@ def run(cfg: dict, seed: int, out_root: Path) -> None:
     to_pixels = denormalizer(wake_cfg["data"]["name"])
     vcfg, tcfg = cfg["vae"], cfg["train"]
 
-    vae = ConditionalVAE(splits.in_channels, splits.num_classes, splits.image_size, **vcfg).to(device)
+    vae = ConditionalVAE(splits.in_channels, splits.num_classes, splits.image_size, **vcfg).to(
+        device
+    )
     opt = torch.optim.Adam(vae.parameters(), lr=tcfg["lr"])
     train_loader = make_loader(splits.train, tcfg["batch_size"], shuffle=True, seed=seed)
     val_loader = make_loader(splits.val, 1000, shuffle=False)
@@ -63,10 +65,23 @@ def run(cfg: dict, seed: int, out_root: Path) -> None:
             opt.step()
         if epoch % tcfg.get("log_every", 10) == 0 or epoch == tcfg["epochs"]:
             row = {"epoch": epoch}
-            row.update({f"train_{k}": v for k, v in mean_loss(vae, train_loader, to_pixels, beta, device).items()})
-            row.update({f"val_{k}": v for k, v in mean_loss(vae, val_loader, to_pixels, beta, device).items()})
+            row.update(
+                {
+                    f"train_{k}": v
+                    for k, v in mean_loss(vae, train_loader, to_pixels, beta, device).items()
+                }
+            )
+            row.update(
+                {
+                    f"val_{k}": v
+                    for k, v in mean_loss(vae, val_loader, to_pixels, beta, device).items()
+                }
+            )
             history.append(row)
-            print(f"[vae seed {seed}] epoch {epoch:4d}  " + "  ".join(f"{k}={v:.1f}" for k, v in row.items() if k != "epoch"))
+            print(
+                f"[vae seed {seed}] epoch {epoch:4d}  "
+                + "  ".join(f"{k}={v:.1f}" for k, v in row.items() if k != "epoch")
+            )
 
     out = out_root / cfg["name"] / f"seed{seed}"
     out.mkdir(parents=True, exist_ok=True)

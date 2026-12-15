@@ -99,9 +99,11 @@ def data_free_batch_fn(
     if source not in SOURCES:
         raise ValueError(f"dream.source must be one of {SOURCES}, got {source!r}")
     if labels not in LABELS:
-        raise ValueError(f"dream.labels must be one of {LABELS} for data-free dreams, got {labels!r}")
+        raise ValueError(
+            f"dream.labels must be one of {LABELS} for data-free dreams, got {labels!r}"
+        )
     if source == "noise" and labels == "class":
-        raise ValueError('noise dreams have no class to reinforce; use labels: uniform')
+        raise ValueError("noise dreams have no class to reinforce; use labels: uniform")
     if source == "vae" and vae is None:
         raise ValueError('source="vae" needs the trained VAE as `vae`')
     teacher = None
@@ -133,7 +135,9 @@ def data_free_batch_fn(
     return fn
 
 
-def placeholder_loader(num_batches: int, batch_size: int) -> list[tuple[torch.Tensor, torch.Tensor]]:
+def placeholder_loader(
+    num_batches: int, batch_size: int
+) -> list[tuple[torch.Tensor, torch.Tensor]]:
     """Stand-in for a training loader: `num_batches` empty batches that only carry a batch size.
 
     The data-free batch_fn replaces every batch, so no training image is ever loaded.

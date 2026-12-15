@@ -38,6 +38,7 @@ from dreamreplay.train import build_optimizer, evaluate, fit
 from dreamreplay.utils import expand_sweep, get_device, load_config, set_seed
 from dreamreplay.vae import ConditionalVAE
 
+
 def load_vae(cfg: dict, seed: int, splits, device) -> ConditionalVAE:
     """Load the dream generator trained by train_vae.py for this seed (`vae_run` in the config)."""
     ckpt = torch.load(Path(cfg["vae_run"]) / f"seed{seed}" / "vae.pt", map_location=device)
@@ -76,7 +77,9 @@ def run(cfg: dict, seed: int, out_root: Path) -> dict:
     # was near zero, so new gradients produce very large first steps and a sharp accuracy drop
     # (see the 2026-12-01 entries in docs/progress-log.md).
     # `dream.lr` overrides the wake phase's learning rate (the data-free dreams need a smaller one).
-    opt = build_optimizer(model, {**wake_cfg["optim"], **({"lr": dcfg["lr"]} if "lr" in dcfg else {})})
+    opt = build_optimizer(
+        model, {**wake_cfg["optim"], **({"lr": dcfg["lr"]} if "lr" in dcfg else {})}
+    )
     optimizer_mode = dcfg.get("optimizer", "fresh")
     if optimizer_mode == "restore":
         opt.load_state_dict(ckpt["optim"])
@@ -171,7 +174,9 @@ def main() -> None:
         print(f"\nTest accuracy, wake -> dream{label}:")
         for s in summaries:
             before, after = s["wake_final"]["test_acc"], s["final"]["test_acc"]
-            print(f"  seed {s['seed']}: {before:.4f} -> {after:.4f} ({100 * (after - before):+.2f})")
+            print(
+                f"  seed {s['seed']}: {before:.4f} -> {after:.4f} ({100 * (after - before):+.2f})"
+            )
 
 
 if __name__ == "__main__":

@@ -30,7 +30,9 @@ def main() -> None:
         raise SystemExit(f"No <key>=<value>/seed*/summary.json under {exp}")
     key = runs[0].name.partition("=")[0]
     xs = [float(r.name.partition("=")[2]) for r in runs]
-    summaries = [[json.loads(f.read_text()) for f in sorted(r.glob("seed*/summary.json"))] for r in runs]
+    summaries = [
+        [json.loads(f.read_text()) for f in sorted(r.glob("seed*/summary.json"))] for r in runs
+    ]
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 4))
     for ax, metric, scale, label in [

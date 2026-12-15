@@ -49,10 +49,16 @@ def evaluate(model: nn.Module, loader: DataLoader, device: torch.device) -> dict
         hits.append((pred == y).float().cpu())
         n += len(y)
     conf, hit = torch.cat(confs), torch.cat(hits)
-    return {"loss": loss_sum / n, "acc": hit.mean().item(), "ece": expected_calibration_error(conf, hit)}
+    return {
+        "loss": loss_sum / n,
+        "acc": hit.mean().item(),
+        "ece": expected_calibration_error(conf, hit),
+    }
 
 
-def expected_calibration_error(conf: torch.Tensor, hit: torch.Tensor, bins: int = ECE_BINS) -> float:
+def expected_calibration_error(
+    conf: torch.Tensor, hit: torch.Tensor, bins: int = ECE_BINS
+) -> float:
     """Average |accuracy - confidence| over equal-width confidence bins, weighted by bin size."""
     idx = (conf * bins).long().clamp(max=bins - 1)
     ece = 0.0
