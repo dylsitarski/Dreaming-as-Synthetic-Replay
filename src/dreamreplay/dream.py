@@ -163,6 +163,30 @@ def patch_recombine_keep_label(
     return _recombine(x, y, strength, gen, num_classes)[0], y
 
 
+def patch_recombine_label_only(
+    x: torch.Tensor, y: torch.Tensor, strength: float, gen: torch.Generator, num_classes: int
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """The labels of a recombination dream on the original, unchanged images.
+
+    The control for image mixing: the same random draw as `patch_recombine`, so the soft label
+    is identical, but no patch is replaced. Any effect left comes from the label alone.
+    """
+    return x, _recombine(x, y, strength, gen, num_classes)[1]
+
+
+def label_smoothing(
+    x: torch.Tensor, y: torch.Tensor, strength: float, gen: torch.Generator, num_classes: int
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Unchanged images with label smoothing of weight `strength` (Szegedy et al., 2016).
+
+    Target (1 - strength) * one-hot + strength / num_classes: on average as soft as a
+    recombination label of the same strength (whose donors are of a random class), but
+    deterministic and without image mixing.
+    """
+    onehot = F.one_hot(y, num_classes).float()
+    return x, (1 - strength) * onehot + strength / num_classes
+
+
 def cutmix_box(
     x: torch.Tensor, y: torch.Tensor, strength: float, gen: torch.Generator, num_classes: int
 ) -> tuple[torch.Tensor, torch.Tensor]:
@@ -201,6 +225,8 @@ STRATEGIES: dict[str, Strategy] = {
     "elastic": elastic,
     "patch_recombine": patch_recombine,
     "patch_recombine_keep_label": patch_recombine_keep_label,
+    "patch_recombine_label_only": patch_recombine_label_only,
+    "label_smoothing": label_smoothing,
     "cutmix_box": cutmix_box,
 }
 

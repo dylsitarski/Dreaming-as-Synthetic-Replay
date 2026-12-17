@@ -2,6 +2,23 @@
 
 The professor asked to be kept updated on what we have tried and which references we are using. Add the newest entry at the top.
 
+## 2026-12-16: Label-only controls for the label-noise inverted U
+- Question: recombination strength sets both how much of the image is replaced and how soft its label is, and soft labels are known to resist label noise. Is the inverted U with wrong labels only an effect of softer labels? Two controls keep the images unchanged and change only the label, at strengths 0.1–1.0 on the same 8 noisy wake models (rho 0.5, fresh Adam, 20 epochs; strength 0 is the shared clean continuation):
+  - label only (`patch_recombine_label_only`, `configs/dream_fmnist_noisy20_recombine_label_only.yaml`): the exact soft labels of the recombination dream (same random draw), on the original images;
+  - smoothing (`label_smoothing`, `configs/dream_fmnist_noisy20_recombine_smooth.yaml`): target (1 − s)·one-hot + s/10, on average as soft as a recombination label of strength s (own-class weight 0.91/0.69/0.10 vs. 0.91/0.68/0.09 at s = 0.1/0.35/1.0).
+- Results (`experiments/compare_label_controls.py`): change in test accuracy against each seed's wake model (76.01), mean of 8 seeds; recombination − control (seeds where recombination is higher, sign-flip p):
+
+  | strength | recombination | label only | smoothing | recomb. − label only | recomb. − smoothing |
+  |---|---|---|---|---|---|
+  | 0.1 | +1.54 | −0.47 | −0.65 | +2.01 (8/8, 0.008) | +2.19 (8/8, 0.008) |
+  | 0.2 | +2.08 | −0.40 | −0.42 | +2.48 (8/8, 0.008) | +2.50 (8/8, 0.008) |
+  | 0.35 | +2.16 | −0.27 | −0.16 | +2.43 (8/8, 0.008) | +2.32 (8/8, 0.008) |
+  | 0.5 | +1.76 | −0.27 | −0.07 | +2.03 (8/8, 0.008) | +1.83 (7/8, 0.016) |
+  | 0.75 | +0.93 | −0.27 | −0.13 | +1.20 (7/8, 0.031) | +1.06 (8/8, 0.008) |
+  | 1.0 | +0.72 | +0.05 | −0.19 | +0.67 (7/8, 0.20) | +0.90 (6/8, 0.055) |
+
+- Reading: softer labels alone give no gain at any strength and no peak (peak − strength 1.0: +0.00 for label only, +0.12 for smoothing, p 0.55), while recombination rises and falls (+1.44, 8/8, p 0.008). The inverted U with wrong labels needs the mixed images. With the clean-label control (the same collages with their original labels lower accuracy), the gain needs both: mixed real images and labels that describe the mixture. Not yet tested with wrong labels: mixed images with their original (possibly wrong) labels.
+
 ## 2026-12-14: Recombination strength sweep with 20% wrong labels (inverted U)
 - Question: the original hypothesis was an inverted U, with test accuracy rising and then falling as dream strength increases. On clean labels it was weak. Does it show where overfitting costs accuracy? Patch recombination (labels mixed by area, rho 0.5, fresh Adam, 20 epochs) at strengths 0, 0.1, 0.2, 0.35, 0.5, 0.75, 1.0 on the 8 noisy wake models (`configs/dream_fmnist_noisy20_recombine_strength.yaml`), `OMP_NUM_THREADS=3`, about 42 minutes in three lanes.
 - Check: strength 0 and 0.35 reproduce `dream_fmnist_noisy20_continue` and `dream_fmnist_noisy20_recombine` exactly.
